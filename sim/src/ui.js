@@ -435,10 +435,10 @@ export function createUI(callbacks) {
       <div class="kv-grid">
         <span class="kv-k">Case 2 CapEx (Util + DC)</span><span class="kv-v">€${f.CAPEX_TOTAL_M}M (€${f.CAPEX_DISTRICT_M}M + €${f.CAPEX_DC_OPERATOR_M}M)</span>
         <span class="kv-k">EBITDA / IRR / Payback</span><span class="kv-v accent-emerald">€${f.EBITDA_ANNUAL_M.toFixed(1)}M/yr · ${f.IRR_PCT}% · ${f.SIMPLE_PAYBACK_YR} yr</span>
-        <span class="kv-k">Public Utility LCOH / IRR</span><span class="kv-v">€${f.UTILITY_NET_LCOH_EUR_MWH}/MWh · ${f.UTILITY_IRR_PCT}%</span>
-        <span class="kv-k">Household Bill (vs Gas)</span><span class="kv-v accent-emerald">€${f.HOUSEHOLD_BILL_EUR_YR}/yr (vs €${f.GAS_BILL_EUR_YR})</span>
+        <span class="kv-k">Public Utility LCOH / IRR</span><span class="kv-v">€${f.CASE1_LCOH_NET_EUR_MWH}/MWh · ${f.CASE1_IRR_PCT}%</span>
+        <span class="kv-k">Household Bill (vs Gas)</span><span class="kv-v accent-emerald">€${f.HOME_BILL_USCI_EUR_YR}/yr (vs €${f.HOME_BILL_GAS_EUR_YR})</span>
         <span class="kv-k">Avoided Heat / Grid CO₂</span><span class="kv-v">${Math.round(f.avoidedHeatingCo2TonYr).toLocaleString()} t/yr (${Math.round(f.residualDcCo2MinTonYr).toLocaleString()}–${Math.round(f.residualDcCo2MaxTonYr).toLocaleString()} residual)</span>
-        <span class="kv-k">Survey (N=${sv.cleanedSampleSize} / ${sv.rawSampleSize})</span><span class="kv-v">DC ${sv.dcComfortScore}/5 · H₂O ${sv.recycledWaterScore}/5</span>
+        <span class="kv-k">Survey (N=${sv.sampleSize} / ${sv.rawSampleSize})</span><span class="kv-v">DC ${sv.dcComfortScore}/5 · H₂O ${sv.recycledWaterScore}/5</span>
       </div>
     `;
 
