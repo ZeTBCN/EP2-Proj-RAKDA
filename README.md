@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://zetbcn.github.io/EP2-Proj-RAKDA/"><img src="https://img.shields.io/badge/Live%203D%20Digital%20Twin-Launch%20WebGL-0099D8?style=for-the-badge" alt="Launch Live 3D Digital Twin" /></a>
   <a href="docs/SPEC.md"><img src="https://img.shields.io/badge/Engineering%20Spec-Final%20Report-0F2A44?style=for-the-badge" alt="Read Final Report SPEC" /></a>
-  <a href="report/RAKDA_Ltd_Report_Draft_3.2.md"><img src="https://img.shields.io/badge/Archive-Draft%203.2%20(MD)-334155?style=for-the-badge" alt="Draft 3.2 Archive" /></a>
+  <a href="report/RAKDA-USCI.md"><img src="https://img.shields.io/badge/Report-Final%20USCI%20(MD)-334155?style=for-the-badge" alt="Read Final USCI Report" /></a>
 </p>
 
 ---
