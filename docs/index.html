@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RAKDA Ltd. (Group A-10) — 2045 Circular Urban Digital Twin</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
     {
@@ -14,8 +15,8 @@
     }
   </script>
 </head>
-<body>
-  <div id="app">
+<body data-theme="dark">
+  <div id="app" data-theme="dark">
     <div id="viewport" aria-label="3D Engineering Digital Twin Viewport"></div>
 
     <div id="offline-banner" class="offline-banner hidden" role="alert">
@@ -29,7 +30,7 @@
         <span class="brand-badge">RAKDA · A-10</span>
         <div class="brand-titles">
           <h1>10.0 MW Subterranean Data Centre &amp; 20,000-Resident Circular District (2045)</h1>
-          <p class="subtitle">Trinity College Dublin 1E17 EP2 · Draft 3.2 Engineering Digital Twin</p>
+          <p class="subtitle">Trinity College Dublin 1E17 EP2 · Final Report 3D Digital Twin (27 Nov 2026)</p>
         </div>
       </div>
 
@@ -44,7 +45,7 @@
         </div>
         <div class="kpi-pill">
           <span class="kpi-label">Heat Coverage</span>
-          <strong id="kpi-cov" class="kpi-val accent-orange">228.3%</strong>
+          <strong id="kpi-cov" class="kpi-val accent-orange">209.2%</strong>
         </div>
         <div class="kpi-pill">
           <span class="kpi-label">6G V2X RTT</span>
@@ -52,18 +53,20 @@
         </div>
         <div class="kpi-pill">
           <span class="kpi-label">Avoided CO₂</span>
-          <strong id="kpi-co2" class="kpi-val accent-emerald">23,842 t/yr</strong>
+          <strong id="kpi-co2" class="kpi-val accent-emerald">18,490 t/yr</strong>
         </div>
         <div class="kpi-pill">
           <span class="kpi-label">NPV @ 4%</span>
-          <strong id="kpi-npv" class="kpi-val accent-amber">+€232.98M</strong>
+          <strong id="kpi-npv" class="kpi-val accent-amber">+€189.00M</strong>
         </div>
       </div>
 
       <div class="top-actions">
+        <button id="btn-theme" class="icon-btn" data-theme="dark" title="Toggle Dark / Light Theme">☀ Light</button>
+        <button id="btn-diagram-2d" class="icon-btn primary-btn" title="Open 2D Flow Diagram (D)">2D Flow (D)</button>
         <button id="btn-toggle-left" class="icon-btn" title="Toggle Controls Panel">Controls</button>
         <button id="btn-toggle-right" class="icon-btn" title="Toggle Telemetry Panel">Telemetry</button>
-        <button id="btn-present-top" class="icon-btn primary-btn" title="Presentation Mode (H)">Present (H)</button>
+        <button id="btn-present-top" class="icon-btn" title="Presentation Mode (H)">Present (H)</button>
       </div>
     </header>
 
@@ -76,6 +79,41 @@
         </div>
         <div id="scenario-buttons" class="preset-grid"></div>
         <p id="scenario-desc" class="scenario-desc"></p>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Focus &amp; Camera Views</h2>
+          <span class="tag">Keys 1–9</span>
+        </div>
+        <div id="camera-presets" class="camera-grid"></div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <h2>Cutaways &amp; Pipework</h2>
+          <span class="tag cyan-tag">Interactive</span>
+        </div>
+
+        <label class="switch-row">
+          <span>Expose Hero Apartment</span>
+          <input id="toggle-expose-apt" type="checkbox" />
+        </label>
+
+        <label class="switch-row">
+          <span>Expose Hero House</span>
+          <input id="toggle-expose-house" type="checkbox" />
+        </label>
+
+        <label class="switch-row">
+          <span>Highlight Pipe Colours</span>
+          <input id="toggle-pipe-colours" type="checkbox" />
+        </label>
+
+        <label class="switch-row">
+          <span>X-Ray Ground Cutaway</span>
+          <input id="toggle-xray" type="checkbox" />
+        </label>
       </section>
 
       <section class="panel-section">
@@ -126,7 +164,7 @@
 
         <div class="control-row">
           <div class="control-label">
-            <label for="slider-xray">Ground X-Ray Opacity</label>
+            <label for="slider-xray">Ground Opacity (X-Ray)</label>
             <span id="val-xray" class="mono">78%</span>
           </div>
           <input id="slider-xray" type="range" min="5" max="100" step="1" value="78" />
@@ -136,7 +174,7 @@
       <section class="panel-section">
         <div class="section-header">
           <h2>Faults &amp; SDN Control</h2>
-          <span class="tag">74.9× vs Pump</span>
+          <span class="tag">70.1× vs Pump</span>
         </div>
 
         <label class="switch-row">
@@ -162,20 +200,12 @@
         <div class="layer-grid">
           <label class="check-pill"><input id="layer-surface" type="checkbox" checked /> Surface District</label>
           <label class="check-pill"><input id="layer-heatmap" type="checkbox" /> Thermal Heat-Map</label>
-          <label class="check-pill"><input id="layer-loop1" type="checkbox" checked /> Loop 1 (75°C)</label>
-          <label class="check-pill"><input id="layer-loop2" type="checkbox" checked /> Loop 2 (5GDHC)</label>
-          <label class="check-pill"><input id="layer-loop3" type="checkbox" checked /> Loop 3 (Water/Rain)</label>
-          <label class="check-pill"><input id="layer-optical" type="checkbox" checked /> Optical Ring</label>
+          <label class="check-pill"><input id="layer-loop1" type="checkbox" checked /> Loop 1 (75–80°C)</label>
+          <label class="check-pill"><input id="layer-loop2" type="checkbox" checked /> Loop 2 (EN 253)</label>
+          <label class="check-pill"><input id="layer-loop3" type="checkbox" checked /> Loop 3 (UPW/Rain)</label>
+          <label class="check-pill"><input id="layer-optical" type="checkbox" checked /> Optical HCF Ring</label>
           <label class="check-pill"><input id="layer-vaults" type="checkbox" checked /> Level −4 Vaults</label>
         </div>
-      </section>
-
-      <section class="panel-section">
-        <div class="section-header">
-          <h2>Camera Presets</h2>
-          <span class="tag">Keys 1–6</span>
-        </div>
-        <div id="camera-presets" class="camera-grid"></div>
       </section>
     </aside>
 
@@ -186,9 +216,9 @@
           <h2>Subsystem Inspector</h2>
           <span id="inspector-badge" class="tag cyan-tag">Click 3D Asset</span>
         </div>
-        <h3 id="inspector-title" class="inspector-title">Click any 3D Vault, Tank, Pod, PV, or Plaza</h3>
+        <h3 id="inspector-title" class="inspector-title">Click any 3D Vault, Tank, Microchip, Home, or Plaza</h3>
         <p id="inspector-desc" class="inspector-desc">
-          Select a subterranean vault, 2,500 m³ thermal store, 10,000 m³ cistern, HTHP bank, TCES, TI-PTES, Micro-ORC, or surface asset in the 3D scene to inspect Draft 3.2 specifications and live telemetry.
+          Select a subterranean vault, 3-stage UPW filtration plant, microfluidic die, exposed apartment/house, thermal store, or surface asset in the 3D scene to inspect Final Report specs and live telemetry.
         </p>
         <ul id="inspector-specs" class="inspector-specs"></ul>
         <div id="inspector-metrics" class="kv-grid"></div>
@@ -196,8 +226,8 @@
 
       <section class="panel-section">
         <div class="section-header">
-          <h2>Thermal &amp; Exergy Balance</h2>
-          <span class="tag orange-tag">Loops 1 &amp; 2</span>
+          <h2>Thermal &amp; Exergy Cascade</h2>
+          <span class="tag orange-tag">EN 253 70/35°C</span>
         </div>
         <div id="telemetry-thermal"></div>
       </section>
@@ -205,7 +235,7 @@
       <section class="panel-section">
         <div class="section-header">
           <h2>Power, Hydrology &amp; Optical</h2>
-          <span class="tag cyan-tag">CRU · Loop 3 · 6G</span>
+          <span class="tag cyan-tag">CRU · UPW · HCF</span>
         </div>
         <div id="telemetry-grid-water"></div>
       </section>
@@ -213,7 +243,7 @@
       <section class="panel-section">
         <div class="section-header">
           <h2>30-Yr Economics &amp; Survey</h2>
-          <span class="tag amber-tag">Case 2 · N=109</span>
+          <span class="tag amber-tag">Case 2 · N=105</span>
         </div>
         <div id="telemetry-finance"></div>
       </section>
@@ -224,11 +254,14 @@
       <button id="btn-play" class="dock-btn" title="Play / Pause (Space)">⏸ Pause</button>
       <button id="btn-speed" class="dock-btn" title="Cycle Simulation Speed">1.0× Speed</button>
       <button id="btn-daycycle" class="dock-btn" title="Auto Time-of-Day Cycle">☀ Day Cycle: Off</button>
-      <button id="btn-xray" class="dock-btn" title="Toggle X-Ray Cutaway (X)">◎ X-Ray (X)</button>
-      <button id="btn-reset" class="dock-btn" title="Reset Camera (R)">⟲ Reset View</button>
+      <button id="btn-xray" class="dock-btn" aria-pressed="false" title="Toggle X-Ray Cutaway (X)">◎ X-Ray (X)</button>
+      <button id="btn-reset" class="dock-btn" title="Reset Camera (R)">⟲ Reset</button>
       <button id="btn-present" class="dock-btn primary-btn" title="Toggle Presentation Mode (H)">⛶ Present (H)</button>
-      <span class="shortcut-hint">Shortcuts: <b>1–6</b> Views · <b>X</b> X-Ray · <b>Space</b> Play · <b>H</b> Present · <b>Click 3D</b> Inspect</span>
+      <span class="shortcut-hint">Shortcuts: <b>1–9</b> Views · <b>D</b> 2D Flow · <b>X</b> X-Ray · <b>Space</b> Play · <b>H</b> Present</span>
     </footer>
+
+    <!-- Full-Viewport Interactive 2D SVG Flow Diagram Overlay -->
+    <div id="diagram-2d-overlay" class="diagram-2d-overlay hidden" aria-hidden="true" data-theme="dark"></div>
   </div>
 
   <script type="module" src="./src/main.js"></script>
