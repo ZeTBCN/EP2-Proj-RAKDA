@@ -4,6 +4,7 @@ import {
   computeSimulation,
 } from './physics.js';
 import { createUI } from './ui.js';
+import { createDiagram2D } from './diagram2d.js';
 
 const state = createDefaultState();
 let sim = computeSimulation(state);
@@ -23,20 +24,43 @@ const runtime = {
   speed: 1.0,
   autoDay: false,
   groundOpacity: 0.78,
+  theme: 'dark',
+  exposeApartment: false,
+  exposeHouse: false,
+  highlightPipes: false,
+  activePreset: 'overview',
 };
 
 let sceneApi = null;
-let vaultsApi = null;
 let districtApi = null;
+let interiorsApi = null;
 let flowsApi = null;
+let filtrationApi = null;
+let vaultsApi = null;
+let microchipApi = null;
+let diagram2dApi = null;
 
 function refreshPhysics() {
   sim = computeSimulation(state);
-  ui.syncControlsFromState(state, runtime.groundOpacity);
+  ui.syncControlsFromState(state, runtime);
   ui.renderTelemetry(sim, runtime);
   if (sceneApi) {
     sceneApi.setSunFromState(state);
   }
+  if (diagram2dApi && diagram2dApi.isOpen()) {
+    diagram2dApi.update(sim, state);
+  }
+}
+
+function applyFocusPreset(presetKey) {
+  runtime.activePreset = presetKey;
+  ui.setActiveCameraPreset(presetKey);
+  if (sceneApi) {
+    sceneApi.flyToPreset(presetKey);
+  }
+  filtrationApi?.setFocused?.(presetKey === 'filtration');
+  vaultsApi?.setFocused?.(presetKey === 'vault');
+  microchipApi?.setFocused?.(presetKey === 'microchip');
 }
 
 const ui = createUI({
@@ -62,28 +86,56 @@ const ui = createUI({
     refreshPhysics();
   },
 
+  onThemeChange(theme) {
+    runtime.theme = theme === 'light' ? 'light' : 'dark';
+    sceneApi?.setTheme?.(runtime.theme);
+    diagram2dApi?.setTheme?.(runtime.theme);
+  },
+
+  onExposeApartment(exposed) {
+    runtime.exposeApartment = Boolean(exposed);
+    interiorsApi?.setExposeApartment?.(runtime.exposeApartment);
+    ui.syncControlsFromState(state, runtime);
+  },
+
+  onExposeHouse(exposed) {
+    runtime.exposeHouse = Boolean(exposed);
+    interiorsApi?.setExposeHouse?.(runtime.exposeHouse);
+    ui.syncControlsFromState(state, runtime);
+  },
+
+  onPipeColours(highlighted) {
+    runtime.highlightPipes = Boolean(highlighted);
+    flowsApi?.setHighlightMode?.(runtime.highlightPipes);
+    ui.syncControlsFromState(state, runtime);
+  },
+
   onGroundOpacity(opacity01) {
     runtime.groundOpacity = opacity01;
-    if (sceneApi) sceneApi.setGroundOpacity(opacity01);
-    ui.syncControlsFromState(state, runtime.groundOpacity);
+    sceneApi?.setGroundOpacity?.(opacity01);
+    ui.syncControlsFromState(state, runtime);
   },
 
   onLayerToggle(layerKey, visible) {
     layers[layerKey] = visible;
-    if (layerKey === 'surface' && districtApi) {
-      districtApi.group.visible = visible;
+    if (layerKey === 'surface') {
+      if (districtApi) districtApi.group.visible = visible;
+      if (interiorsApi) interiorsApi.group.visible = visible;
       sceneApi?.markShadowsDirty?.();
     }
-    if (layerKey === 'heatmap' && districtApi) districtApi.setHeatmapVisible(visible);
-    if (layerKey === 'vaults' && vaultsApi) {
-      vaultsApi.group.visible = visible;
+    if (layerKey === 'heatmap' && districtApi) {
+      districtApi.setHeatmapVisible(visible);
+    }
+    if (layerKey === 'vaults') {
+      if (vaultsApi) vaultsApi.group.visible = visible;
+      if (filtrationApi) filtrationApi.group.visible = visible;
       sceneApi?.markShadowsDirty?.();
     }
-    if (flowsApi && flowsApi.groups[layerKey]) flowsApi.groups[layerKey].visible = visible;
+    flowsApi?.setLayerVisibility?.(layers);
   },
 
-  onCameraPreset(idx) {
-    if (sceneApi) sceneApi.flyToPreset(idx);
+  onCameraPreset(presetKey) {
+    applyFocusPreset(presetKey);
   },
 
   onAction(action) {
@@ -94,191 +146,46 @@ const ui = createUI({
     } else if (action === 'toggleDayCycle') {
       runtime.autoDay = !runtime.autoDay;
     } else if (action === 'toggleXray') {
-      runtime.groundOpacity = runtime.groundOpacity > 0.4 ? 0.18 : 0.92;
-      if (sceneApi) sceneApi.setGroundOpacity(runtime.groundOpacity);
-      ui.syncControlsFromState(state, runtime.groundOpacity);
+      runtime.groundOpacity = runtime.groundOpacity > 0.45 ? 0.18 : 0.88;
+      sceneApi?.setGroundOpacity?.(runtime.groundOpacity);
+      ui.syncControlsFromState(state, runtime);
     } else if (action === 'togglePresent') {
       document.body.classList.toggle('presentation-mode');
+    } else if (action === 'toggleDiagram2d') {
+      if (diagram2dApi) {
+        if (diagram2dApi.isOpen()) {
+          diagram2dApi.hide();
+        } else {
+          diagram2dApi.show(sim);
+        }
+      }
     }
     ui.renderTelemetry(sim, runtime);
   },
 });
 
+const overlayEl = document.getElementById('diagram-2d-overlay');
+diagram2dApi = createDiagram2D(overlayEl, {
+  onSelectNode(nodeKey) {
+    diagram2dApi.hide();
+    if (nodeKey === 'apartment') {
+      runtime.exposeApartment = true;
+      interiorsApi?.setExposeApartment?.(true);
+    } else if (nodeKey === 'house') {
+      runtime.exposeHouse = true;
+      interiorsApi?.setExposeHouse?.(true);
+    }
+    ui.syncControlsFromState(state, runtime);
+    applyFocusPreset(nodeKey);
+  },
+  onClose() {
+    diagram2dApi.hide();
+  },
+});
+
 // Populate HUD immediately before/regardless of WebGL availability
+ui.applyThemeDOM(runtime.theme);
 refreshPhysics();
-
-/**
- * Creates a non-intrusive holographic selection reticle & elevation ring
- * that highlights whichever 3D subsystem the user clicks to inspect.
- */
-function createSelectionHighlight(THREE, scene) {
-  const root = new THREE.Group();
-  root.name = 'selection_highlight';
-  root.visible = false;
-  scene.add(root);
-
-  const primaryRingMat = new THREE.MeshStandardMaterial({
-    color: 0x67e8f9,
-    emissive: 0x22d3ee,
-    emissiveIntensity: 1.55,
-    roughness: 0.2,
-    metalness: 0.2,
-    transparent: true,
-    opacity: 0.92,
-    depthWrite: false,
-  });
-
-  const haloMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.22,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-
-  const scanRingMat = new THREE.MeshStandardMaterial({
-    color: 0xa5f3fc,
-    emissive: 0x38bdf8,
-    emissiveIntensity: 1.35,
-    roughness: 0.25,
-    metalness: 0.2,
-    transparent: true,
-    opacity: 0.55,
-    depthWrite: false,
-  });
-
-  // Base glowing telemetry ring
-  const baseRing = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.028, 10, 64), primaryRingMat);
-  baseRing.rotation.x = Math.PI / 2;
-  root.add(baseRing);
-
-  // Soft additive floor glow disc
-  const floorHalo = new THREE.Mesh(new THREE.RingGeometry(0.80, 1.04, 64), haloMat);
-  floorHalo.rotation.x = -Math.PI / 2;
-  floorHalo.position.y = 0.02;
-  root.add(floorHalo);
-
-  // Four rotating architectural corner bracket ticks
-  const bracketGroup = new THREE.Group();
-  root.add(bracketGroup);
-  const tickGeom = new THREE.BoxGeometry(0.24, 0.045, 0.055);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    const tick = new THREE.Mesh(tickGeom, primaryRingMat);
-    tick.position.set(Math.cos(a) * 1.12, 0.03, Math.sin(a) * 1.12);
-    tick.rotation.y = -a;
-    bracketGroup.add(tick);
-  }
-
-  // Subtle vertical scanning ring
-  const scanRing = new THREE.Mesh(new THREE.TorusGeometry(1.01, 0.015, 8, 64), scanRingMat);
-  scanRing.rotation.x = Math.PI / 2;
-  root.add(scanRing);
-
-  let selectedObj = null;
-  let localAnchor = new THREE.Vector3();
-  let baseRadius = 2.0;
-  let verticalSpan = 2.5;
-  let pulseTime = 0;
-
-  const tmpBox = new THREE.Box3();
-  const tmpSize = new THREE.Vector3();
-  const tmpCenter = new THREE.Vector3();
-  const tmpWorldPos = new THREE.Vector3();
-  const tmpBottomWorld = new THREE.Vector3();
-  const tmpInstMat = new THREE.Matrix4();
-
-  function isEffectivelyVisible(obj) {
-    let cur = obj;
-    while (cur) {
-      if (!cur.visible) return false;
-      cur = cur.parent;
-    }
-    return true;
-  }
-
-  function select(obj, hit = null) {
-    if (!obj) {
-      clear();
-      return;
-    }
-    selectedObj = obj;
-    obj.updateWorldMatrix(true, true);
-
-    if (hit?.object?.isInstancedMesh && hit.instanceId !== undefined && obj === hit.object) {
-      hit.object.getMatrixAt(hit.instanceId, tmpInstMat);
-      tmpInstMat.premultiply(hit.object.matrixWorld);
-      if (!hit.object.geometry.boundingBox) {
-        hit.object.geometry.computeBoundingBox();
-      }
-      tmpBox.copy(hit.object.geometry.boundingBox).applyMatrix4(tmpInstMat);
-    } else {
-      tmpBox.setFromObject(obj);
-    }
-
-    if (tmpBox.isEmpty()) {
-      obj.getWorldPosition(tmpCenter);
-      tmpSize.set(2.4, 2.0, 2.4);
-      tmpBox.min.set(tmpCenter.x - 1.2, tmpCenter.y - 1.0, tmpCenter.z - 1.2);
-    } else {
-      tmpBox.getSize(tmpSize);
-      tmpBox.getCenter(tmpCenter);
-    }
-
-    // Anchor at bottom-center in the selected object's local frame (tracks moving pods too)
-    tmpBottomWorld.set(tmpCenter.x, tmpBox.min.y + 0.06, tmpCenter.z);
-    localAnchor.copy(tmpBottomWorld);
-    obj.worldToLocal(localAnchor);
-
-    const horizRadius = Math.hypot(tmpSize.x, tmpSize.z) * 0.5;
-    baseRadius = Math.min(22, Math.max(1.2, horizRadius * 1.04 + 0.35));
-    verticalSpan = Math.min(12, Math.max(1.0, tmpSize.y));
-    pulseTime = 0;
-
-    root.position.copy(tmpBottomWorld);
-    root.visible = true;
-  }
-
-  function clear() {
-    selectedObj = null;
-    root.visible = false;
-  }
-
-  function update(dt, elapsed) {
-    if (!selectedObj) return;
-    if (!isEffectivelyVisible(selectedObj)) {
-      root.visible = false;
-      return;
-    }
-    root.visible = true;
-    pulseTime += dt;
-
-    // Follow selected object in world space (O(1) transform)
-    tmpWorldPos.copy(localAnchor).applyMatrix4(selectedObj.matrixWorld);
-    root.position.copy(tmpWorldPos);
-
-    // Crisp pop-in ease on click + gentle ongoing breathing
-    const popScale = 1.0 + 0.20 * Math.exp(-9.5 * pulseTime);
-    const breath = 1.0 + 0.025 * Math.sin(elapsed * 3.1);
-    const r = baseRadius * popScale * breath;
-
-    baseRing.scale.set(r, r, 1);
-    floorHalo.scale.set(r, r, 1);
-    bracketGroup.scale.set(r, 1, r);
-    bracketGroup.rotation.y = elapsed * 0.55;
-
-    const scanPhase = 0.5 - 0.5 * Math.cos(elapsed * 2.1);
-    scanRing.position.y = scanPhase * verticalSpan;
-    scanRing.scale.set(r * 0.99, r * 0.99, 1);
-
-    primaryRingMat.emissiveIntensity = 1.35 + 0.35 * Math.sin(elapsed * 3.6);
-    haloMat.opacity = 0.16 + 0.08 * Math.sin(elapsed * 3.1);
-    scanRingMat.opacity = 0.22 + 0.38 * Math.sin(scanPhase * Math.PI);
-  }
-
-  return { select, clear, update };
-}
 
 async function init3D() {
   const viewport = document.getElementById('viewport');
@@ -286,27 +193,45 @@ async function init3D() {
   const offlineMsg = document.getElementById('offline-msg');
 
   try {
-    const [THREE, sceneMod, vaultsMod, districtMod, flowsMod] = await Promise.all([
+    const [
+      THREE,
+      sceneMod,
+      districtMod,
+      interiorsMod,
+      flowsMod,
+      filtrationMod,
+      vaultsMod,
+      microchipMod,
+    ] = await Promise.all([
       import('three'),
       import('./scene.js'),
-      import('./vaults.js'),
       import('./district.js'),
+      import('./interiors.js'),
       import('./flows.js'),
+      import('./filtration.js'),
+      import('./vaults.js'),
+      import('./microchip.js'),
     ]);
 
-    sceneApi = sceneMod.createScene(viewport);
-    vaultsApi = vaultsMod.createVaults(sceneApi.scene);
-    districtApi = districtMod.createDistrict(sceneApi.scene);
-    flowsApi = flowsMod.createFlows(sceneApi.scene);
+    sceneApi = sceneMod.createScene(viewport, { theme: runtime.theme });
+    const mats = sceneApi.materials;
+    const layout = sceneMod.WORLD_LAYOUT;
+
+    districtApi = districtMod.createDistrict(sceneApi.scene, mats, layout);
+    interiorsApi = interiorsMod.createInteriors(sceneApi.scene, mats, layout);
+    flowsApi = flowsMod.createFlows(sceneApi.scene, mats, layout);
+    filtrationApi = filtrationMod.createFiltrationPlant(sceneApi.scene, mats, layout);
+    vaultsApi = vaultsMod.createVaults(sceneApi.scene, mats, layout);
+    microchipApi = microchipMod.createMicrochip(sceneApi.scene, mats, layout);
 
     sceneApi.setGroundOpacity(runtime.groundOpacity);
     sceneApi.setSunFromState(state);
+    flowsApi.setHighlightMode(runtime.highlightPipes);
+    interiorsApi.setExposeApartment(runtime.exposeApartment);
+    interiorsApi.setExposeHouse(runtime.exposeHouse);
     sceneApi.markShadowsDirty?.();
 
-    const selectionHighlight = createSelectionHighlight(THREE, sceneApi.scene);
-    const flowGroupList = Object.values(flowsApi.groups);
-
-    // Expose read-only performance metrics getter for benchmarking
+    // Expose read-only performance metrics getter for benchmarking & E2E verification
     Object.defineProperty(window, '__RAKDA_PERF__', {
       configurable: true,
       enumerable: true,
@@ -321,7 +246,6 @@ async function init3D() {
       },
     });
 
-    // Graceful WebGL context loss / recovery handling
     const dom = sceneApi.renderer.domElement;
     dom.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
@@ -336,10 +260,9 @@ async function init3D() {
       sceneApi.markShadowsDirty?.();
     });
 
-    // Click-to-inspect 3D raycasting (ignoring orbit drags > 5px)
+    // Click-to-inspect 3D raycasting
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
-    const raycastCandidates = [];
     const downPos = { active: false, x: 0, y: 0 };
 
     dom.addEventListener('pointerdown', (e) => {
@@ -360,53 +283,40 @@ async function init3D() {
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, sceneApi.camera);
 
-      raycastCandidates.length = 0;
-      if (vaultsApi.group.visible) raycastCandidates.push(vaultsApi.group);
-      if (districtApi.group.visible) raycastCandidates.push(districtApi.group);
+      const candidates = [
+        ...(vaultsApi?.getPickables?.() || []),
+        ...(filtrationApi?.getPickables?.() || []),
+        ...(microchipApi?.getPickables?.() || []),
+        ...(interiorsApi?.getPickables?.() || []),
+        ...(flowsApi?.getPickables?.() || []),
+        ...(districtApi?.getPickables?.() || []),
+      ];
 
-      const hits = raycaster.intersectObjects(raycastCandidates, true);
+      const hits = raycaster.intersectObjects(candidates, true);
       for (const hit of hits) {
         let obj = hit.object;
         while (obj) {
           if (obj.userData?.inspectKey) {
             ui.setInspectedKey(obj.userData.inspectKey, sim);
-            selectionHighlight.select(obj, hit);
             return;
           }
           obj = obj.parent;
         }
       }
-
-      // Clicking empty space dismisses the 3D highlight ring cleanly
-      selectionHighlight.clear();
     });
 
-    // Animation loop (pauses cleanly when tab is hidden)
-    let rafId = 0;
+    // Animation loop
     let lastTime = performance.now();
-    let elapsed = 0;
-    let visualElapsed = 0;
     let uiTimer = 0;
 
-    function anyFlowGroupVisible() {
-      for (let i = 0; i < flowGroupList.length; i++) {
-        if (flowGroupList[i].visible) return true;
-      }
-      return false;
-    }
-
     function tick(now) {
-      if (document.hidden) {
-        rafId = 0;
-        return;
-      }
-      rafId = requestAnimationFrame(tick);
-      const rawDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+      requestAnimationFrame(tick);
+      const wallDt = Math.max(0, (now - lastTime) / 1000);
+      const rawDt = Math.min(0.05, wallDt);
+      const camDt = Math.min(0.35, wallDt);
       lastTime = now;
 
       const simDt = runtime.playing ? rawDt * runtime.speed : 0;
-      elapsed += simDt;
-      visualElapsed += rawDt;
 
       if (runtime.playing && runtime.autoDay) {
         state.timeOfDay = (state.timeOfDay + simDt * 0.45) % 24;
@@ -415,47 +325,24 @@ async function init3D() {
         uiTimer += rawDt;
         if (uiTimer >= 0.15) {
           uiTimer = 0;
-          ui.syncControlsFromState(state, runtime.groundOpacity);
+          ui.syncControlsFromState(state, runtime);
           ui.renderTelemetry(sim, runtime);
+          if (diagram2dApi?.isOpen()) diagram2dApi.update(sim, state);
         }
       }
 
-      if (vaultsApi.group.visible) {
-        vaultsApi.update(sim, simDt, elapsed);
-      }
-      if (districtApi.group.visible) {
-        districtApi.update(sim, simDt, elapsed);
-      }
-      if (anyFlowGroupVisible()) {
-        flowsApi.update(sim, simDt, elapsed);
-      }
-      selectionHighlight.update(rawDt, visualElapsed);
-      sceneApi.updateCamera(rawDt);
+      districtApi.update(simDt, sim, state);
+      interiorsApi.update(simDt, sim, state);
+      flowsApi.update(simDt, sim, state);
+      filtrationApi.update(simDt, sim, state);
+      vaultsApi.update(simDt, sim, state);
+      microchipApi.update(simDt, sim, state);
+
+      sceneApi.updateCamera(camDt);
       sceneApi.render();
     }
 
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        if (rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
-      } else if (!rafId) {
-        lastTime = performance.now();
-        rafId = requestAnimationFrame(tick);
-      }
-    });
-
-    // Prime initial frame so shadows & __RAKDA_PERF__ are populated immediately
-    if (vaultsApi.group.visible) vaultsApi.update(sim, 0, 0);
-    if (districtApi.group.visible) districtApi.update(sim, 0, 0);
-    if (anyFlowGroupVisible()) flowsApi.update(sim, 0, 0);
-    sceneApi.updateCamera(0);
-    sceneApi.render();
-
-    if (!document.hidden) {
-      rafId = requestAnimationFrame(tick);
-    }
+    requestAnimationFrame(tick);
   } catch (err) {
     if (offlineBanner && offlineMsg) {
       offlineMsg.textContent = `Three.js 0.170.0 / WebGL failed to initialize (${err?.message || 'network or WebGL unavailable'}). All physics controls and live telemetry remain active.`;

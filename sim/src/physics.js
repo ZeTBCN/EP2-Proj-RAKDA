@@ -1,7 +1,7 @@
 /**
  * RAKDA Ltd. (Group A-10) — 2045 Circular Urban Digital Twin
  * Pure deterministic physics, thermal, hydrological, optical, and financial engine.
- * Grounded strictly in SPEC.md (RAKDA-USCI.docx / calc.py, RAKDA USCI, Nov 2026).
+ * Grounded strictly in Final Report (RAKDA-USCI.docx, 27 Nov 2026) & SPEC.md.
  * ZERO DOM or Three.js dependencies.
  */
 
@@ -10,13 +10,19 @@ export const CONSTANTS = Object.freeze({
     AREA_HA: 180.0,
     RESIDENTS: 20000,
     HOMES: 7500,
+    HOMES_UPPER_CHECK: 8000,
     BUILDINGS: 3095,
     RESIDENTIAL_HA: 90.0,
     DENSITY_DPH: 83.3,
+    GROSS_DENSITY_RES_HA: 111,
     ROADS_HA: 36.0,
     PARKS_HA: 25.0,
     SCHOOLS_HA: 15.0,
+    SCHOOLS_REQUIRED_HA: 15.54,
     RETAIL_CIVIC_HA: 14.0,
+    COMMERCIAL_HA: 9.0,
+    ENERGY_CENTRE_HA: 5.0,
+    APARTMENT_SHARE_PCT: 60,
     HOUSING: Object.freeze({
       detached: Object.freeze({ label: 'Detached (2–3 fl.)', units: 900, buildings: 900, ha: 22.5, residents: 3200 }),
       townhouses: Object.freeze({ label: 'Townhouses (2–3 fl.)', units: 2100, buildings: 2100, ha: 30.0, residents: 6800 }),
@@ -29,11 +35,22 @@ export const CONSTANTS = Object.freeze({
     VAULT_COUNT: 5,
     VAULT_CAPACITY_MW: 2.0,
     TOTAL_IT_CAPACITY_MW: 10.0,
-    VAULT_FOOTPRINT_M2: 350,
-    VAULT_LIFE_YR: 100,
+    VAULT_FOOTPRINT_M2: 400,
+    VAULT_WIDTH_M: 25,
+    VAULT_LENGTH_M: 16,
+    VAULT_HEIGHT_M: 6,
+    VAULT_TOTAL_FOOTPRINT_M2: 2000,
+    VAULT_DEPTH_MIN_M: 8,
+    VAULT_DEPTH_MAX_M: 12,
+    RACKS_PER_VAULT: 8,
+    TOTAL_RACKS: 40,
+    RACK_POWER_KW: 250,
+    DC_BUS_VOLTAGE_V: 800,
     HOURS_PER_YEAR: 8760,
     PUE: 1.015,
     COUNTERFACTUAL_PUE: 1.56,
+    ANNUAL_GROSS_MWH: 88914,
+    ANNUAL_NET_GRID_MWH: 77958,
     PV_PEAK_MW: 12.0,
     PV_ANNUAL_MWH: 10956,
     BESS_POWER_MW: 8.0,
@@ -41,58 +58,79 @@ export const CONSTANTS = Object.freeze({
     BUFFER_PER_VAULT_M3: 43.0,
     BUFFER_TOTAL_M3: 215.0,
     BUFFER_DT_K: 10.0,
+    BUFFER_CARRY_MIN: 15,
     WATER_MIST_DB_MAX: 110,
     VAULT_ZONE_WEIGHTS: Object.freeze([0.24, 0.22, 0.20, 0.18, 0.16]),
   }),
 
   THERMAL: Object.freeze({
     PRIMARY_TEMP_C: 75,
+    PRIMARY_INLET_C: 50,
     PRIMARY_DT_K: 25,
     PRIMARY_GROSS_SHARE: 0.80,
     PRIMARY_NOMINAL_GROSS_LS: 76.5,
-    PRIMARY_NOMINAL_GROSS_LMIN: 76.5 * 60,
+    PRIMARY_NOMINAL_GROSS_LMIN: 4590,
     SECONDARY_TEMP_C: 45,
+    SECONDARY_PREHEAT_C: 42,
     SECONDARY_DT_K: 15,
     SECONDARY_GROSS_SHARE: 0.20,
     SECONDARY_NOMINAL_GROSS_LS: 32.0,
-    SECONDARY_NOMINAL_GROSS_LMIN: 32.0 * 60,
-    ANNUAL_DISTRICT_DEMAND_MWH: 37612,
-    ANNUAL_DHW_MWH: 26362,
-    ANNUAL_SH_MWH: 11250,
-    DESIGN_DAY_TEMP_C: -3.0,
-    COLD_SNAP_PEAK_MW: 9.52,
-    SUMMER_DHW_BASELINE_MW: 3.01,
-    MEAN_TEMP_C: 10.0,
-    MEAN_DEMAND_MW: 37612 / 8760,
-    SPACE_HEAT_SLOPE_MW_PER_K: (9.52 - 37612 / 8760) / (10.0 - (-3.0)),
-    BALANCE_TEMP_C: 10.0 + (37612 / 8760 - 3.01) / ((9.52 - 37612 / 8760) / (10.0 - (-3.0))),
-    THERMAL_STORE_M3: 2500,
-    THERMAL_STORE_DT_K: 35,
-    THERMAL_STORE_MWH: 101.6,
-    THERMAL_STORE_USABLE_MWH: 91.4,
-    HTHP_MAX_MW_TH: 8.0,
-    HTHP_COP_MIN: 4.0,
-    HTHP_COP_MAX: 6.0,
-    SCENARIO_B_EXTRA_HTHP_MW: 8.5,
-    SCENARIO_B_LCOH_ADDER_EUR_MWH: 33,
+    SECONDARY_NOMINAL_GROSS_LMIN: 1920,
+    NETWORK_SUPPLY_TEMP_C: 70,
+    NETWORK_RETURN_TEMP_C: 35,
+    GROUND_TEMP_C: 10,
+    PIPE_R_MK_W: 6.53,
     RING_LENGTH_KM: 30.0,
-    RING_SUPPLY_C: 70,
-    RING_RETURN_C: 35,
     RING_LOSS_W_PER_M: 13.0,
-    RING_LOSS_MWH_YR: 3421,
     RING_LOSS_MW: 0.39,
+    RING_LOSS_MWH_YR: 3421,
     RING_LOSS_PCT: 9.1,
     PRIMARY_PUMPING_KW: 21.9,
-    PUMPING_ANNUAL_MWH_YR: 259,
-    ORC_NOMINAL_MW_E: 0.4,
-    ORC_MAX_KW_E: 420,
-    ORC_CARNOT_PCT: 17.2,
-    ORC_EFF_MIN: 0.072,
-    ORC_EFF_MAX: 0.083,
-    ORC_ANNUAL_MIN_GWH: 2.60,
-    ORC_ANNUAL_MAX_GWH: 2.97,
+    PRIMARY_PUMPING_MWH_YR: 191,
+    NETWORK_PUMPING_MWH_YR: 68,
+    TOTAL_PUMPING_MWH_YR: 259,
+    TOTAL_PUMPING_KW_AVG: 29.6,
+    ANNUAL_SPACE_HEAT_MWH: 11250,
+    ANNUAL_DHW_MWH: 26362,
+    ANNUAL_DISTRICT_DEMAND_MWH: 37612,
+    ANNUAL_DISTRICT_DEMAND_EXACT_MWH: 37612,
+    ANNUAL_DEMAND_WITH_LOSS_MWH: 41033,
+    ANNUAL_8000_HOMES_DEMAND_MWH: 40120,
+    DESIGN_DAY_TEMP_C: -3.0,
+    COLD_SNAP_PEAK_MW: 9.52,
+    COLD_SNAP_PEAK_WITH_LOSS_MW: 9.91,
+    DHW_BASELOAD_MW: 3.01,
+    SUMMER_DHW_BASELINE_MW: 3.01,
+    WINTER_AVG_DEMAND_MW: 5.61,
+    BALANCE_TEMP_C: 12.0,
+    HDD_12: 1213,
+    SPACE_HEAT_SLOPE_MW_PER_K: (9.52 - 3.01) / (12.0 - (-3.0)),
+    BREAKEVEN_UTIL_PCT: 47.8,
+    BREAKEVEN_UTIL_80_PCT: 58.6,
+    THERMAL_STORE_M3: 2500,
+    THERMAL_STORE_DT_K: 35,
+    THERMAL_STORE_GROSS_MWH: 101.6,
+    THERMAL_STORE_MWH: 91.4,
+    THERMAL_STORE_CARRY_H: 15,
+    PEAK_RESILIENCE_H: 48,
+    HTHP_MAX_MW_TH: 8.0,
+    HTHP_BACKUP_COP: 2.5,
+    HTHP_SCENARIO_B_MW_TH: 8.5,
+    HTHP_COP_MIN: 4.0,
+    HTHP_COP_MAX: 6.0,
+    HTHP_COP_CARNOT: 9.95,
+    HTHP_SCENARIO_B_LCOH_ADD_EUR_MWH: 33,
     SUMMER_SURPLUS_MWH_TH: 44816,
     SUMMER_SURPLUS_75C_MWH_TH: 35852,
+    DIRECT_HEAT_PRICE_EUR_MWH: 95,
+    ORC_MAX_KW_E: 400,
+    ORC_ETA_CARNOT_PCT: 17.2,
+    ORC_ETA_MIN: 0.072,
+    ORC_ETA_MAX: 0.083,
+    ORC_ETA_NOMINAL: 0.078,
+    ORC_ANNUAL_MIN_MWH: 2595,
+    ORC_ANNUAL_MAX_MWH: 2966,
+    ORC_VALUE_EUR_MWH: 10,
   }),
 
   HYDROLOGY: Object.freeze({
@@ -100,16 +138,24 @@ export const CONSTANTS = Object.freeze({
     RUNOFF_COEFF: 0.80,
     FILTRATION_EFF: 0.90,
     CATCHMENT_M2: 100000,
+    ANNUAL_RAIN_YIELD_M3: 55620,
+    DAILY_RAIN_YIELD_M3: 152,
     CISTERN_CAPACITY_M3: 10000,
-    CISTERN_MIN_STORAGE_M3: 6700,
-    DAILY_WATER_DEMAND_M3: 152.0,
+    SEASONAL_SWING_M3: 3318,
+    MIN_RESERVE_M3: 6700,
     DROUGHT_RESERVE_DAYS: 44,
+    DAILY_WATER_DEMAND_M3: 6700 / 44,
     UPW_MAKEUP_MAX_M3_YR: 3265,
     AVOIDED_POTABLE_MIN_M3_YR: 157680,
     AVOIDED_POTABLE_MAX_M3_YR: 175200,
     AVOIDED_POTABLE_WATER_M3_YR: 166440,
+    UF_KWH_M3_MAX: 0.1,
+    MCDI_KWH_M3: 0.234,
     ULTRAPURE_CONDUCTIVITY_MAX_US_CM: 1.0,
     ULTRAPURE_RESISTIVITY_RANGE_MOHM: '1–18.2 MΩ·cm',
+    WATER_GRADE_UPW: 'Grade A',
+    WATER_GRADE_DOMESTIC: 'Grade B',
+    WATER_GRADE_IRRIGATION: 'Grade C',
   }),
 
   OPTICAL: Object.freeze({
@@ -117,81 +163,100 @@ export const CONSTANTS = Object.freeze({
     INTER_VAULT_HOP_KM: 1.0,
     INTER_VAULT_RTT_US: 8.16,
     INTER_VAULT_JITTER_US: 1.2,
-    VAULT_TO_POD_KM: 0.25,
-    VAULT_TO_POD_NET_RTT_US: 3.17,
+    VAULT_ACCESS_KM: 0.25,
+    LOCAL_NET_RTT_US: 3.17,
+    LOCAL_FIXED_FIBRE_E2E_US: 48.2,
     LOCAL_E2E_RTT_US: 143.2,
     LOCAL_E2E_JITTER_US: 2.5,
-    FIXED_FIBRE_E2E_RTT_US: 48.2,
     CLOUD_DISTANCE_KM: 75,
+    CLOUD_NET_RTT_US: 3135,
     CLOUD_TRANSPORT_RTT_MS: 7.64,
-    CLOUD_CONTROL_LOOP_MS: 90.0,
-    POD_SPEED_KMH: 50.0,
+    CLOUD_FIXED_FIBRE_RTT_MS: 6.34,
     LOCAL_BREAKOUT_PCT: 87.34,
+    TRAFFIC_TOTAL_TBPS: 20.0,
+    TRAFFIC_LOCAL_TBPS: 17.47,
+    RING_SWITCHING_KW: 0.87,
+    RING_SWITCHING_MWH_YR: 7.7,
     WAN_POWER_SAVED_MWH_YR: 455,
-    SDN_OPTICAL_W: 250,
-    SDN_HYDRONIC_W: 17530,
     SDN_EFFICIENCY_FACTOR: 70.1,
+    PINNED_IT_PCT: 15,
+    FLEXIBLE_IT_PCT: 85,
+    /** @deprecated M1 V2 compatibility alias */
+    VAULT_TO_POD_NET_RTT_US: 3.17,
+    /** @deprecated M1 V2 compatibility alias */
+    CLOUD_CONTROL_LOOP_MS: 90.0,
+    /** @deprecated M1 V2 compatibility alias */
+    POD_SPEED_KMH: 50.0,
   }),
 
   FINANCIAL: Object.freeze({
-    CAPEX_TOTAL_M: 136.66,
+    CAPEX_TOTAL_M: 136.7,
+    CAPEX_TOTAL_EXACT_M: 136.66,
     CAPEX_DISTRICT_M: 57.31,
+    CAPEX_UTILITY_M: 57.31,
     CAPEX_DC_OPERATOR_M: 79.35,
     CAPEX_CRU_PV_BESS_M: 15.30,
-    COLOCATION_RENT_EUR_KW_MO: 145,
-    COLOCATION_REVENUE_M: 17.40,
-    EBITDA_ANNUAL_M: 19.60,
+    EBITDA_ANNUAL_M: 19.6,
+    EBITDA_EXACT_M: 19.61,
     EBITDA_UTILITY_M: 3.64,
-    EBITDA_DC_M: 15.97,
+    EBITDA_OPERATOR_M: 15.97,
     SIMPLE_PAYBACK_YR: 7.0,
     IRR_PCT: 13.7,
-    NPV_4PCT_M: 189.0,
-    NPV_8PCT_M: 77.0,
-    UTILITY_IRR_PCT: 4.2,
-    UTILITY_PAYBACK_YR: 15.8,
-    UTILITY_NPV_4PCT_M: 1.1,
-    UTILITY_NPV_8PCT_M: -18.7,
-    UTILITY_LCOH_NET_EUR_MWH: 93,
-    UTILITY_LCOH_GRANT30_EUR_MWH: 68,
-    UTILITY_LCOH_SCENARIO_B_EUR_MWH: 126,
+    NPV_4PCT_M: 189,
+    NPV_8PCT_M: 77,
     STRESS_IRR_PCT: 4.3,
-    STRESS_LCOH_EUR_MWH: 129,
-    TCO_USCI_M: 520,
-    TCO_GAS_M: 826,
-    TCO_ASHP_M: 936,
-    BILL_USCI_EUR_YR: 536,
-    BILL_GAS_EUR_YR: 1001,
-    BILL_ASHP_EUR_YR: 1691,
-    EMBODIED_CEMI_TON: 4628,
-    EMBODIED_GGBS_TON: 4178,
-    EMBODIED_LC3_TON: 3908,
+    CASE1_CAPEX_M: 57.31,
+    CASE1_EBITDA_M: 3.64,
+    CASE1_LCOH_NET_EUR_MWH: 93.2,
+    CASE1_LCOH_GROSS_EUR_MWH: 114.5,
+    CASE1_NPV_4PCT_M: 1.14,
+    CASE1_NPV_8PCT_M: -18.69,
+    CASE1_IRR_PCT: 4.2,
+    CASE1_PAYBACK_YR: 15.8,
+    CASE1_GRANT_30_IRR_PCT: 7.5,
+    CASE1_GRANT_30_LCOH_EUR_MWH: 68,
+    HOME_BILL_USCI_EUR_YR: 536,
+    HOME_BILL_GAS_EUR_YR: 1001,
+    HOME_BILL_ASHP_EUR_YR: 1691,
+    TCO_30YR_USCI_M: 520,
+    TCO_30YR_GAS_M: 826,
+    TCO_30YR_ASHP_M: 936,
     AVOIDED_HEATING_CO2_MIN_TON_YR: 7230,
     AVOIDED_HEATING_CO2_MAX_TON_YR: 7270,
     AVOIDED_HEATING_CO2_TON_YR: 7250,
     AVOIDED_PUE_CO2_MIN_TON_YR: 7780,
     AVOIDED_PUE_CO2_MAX_TON_YR: 14700,
     AVOIDED_PUE_CO2_TON_YR: 11240,
+    RESIDUAL_DC_CO2_MIN_TON_YR: 12707,
+    RESIDUAL_DC_CO2_MAX_TON_YR: 24011,
+    EMBODIED_CEMI_TON: 4628,
+    EMBODIED_GGBS_TON: 4178,
+    EMBODIED_LC3_TON: 3908,
     AVOIDED_PUE_ENERGY_MWH_YR: 47742,
-    RESIDUAL_GRID_CO2_MIN_TON_YR: 12707,
-    RESIDUAL_GRID_CO2_MAX_TON_YR: 24011,
-    TOTAL_AVOIDED_CO2_TON_YR: 18490,
+    /** @deprecated M1 V2 compatibility alias */
+    COUNTERFACTUAL_CAPEX_M: 215.59,
   }),
 
   SURVEY: Object.freeze({
     sampleSize: 105,
     rawSampleSize: 109,
     dcComfortScore: 3.20,
+    dcComfortPosNeutralPct: 64.4,
     dcComfortPosPct: 47.1,
-    dcComfortNeutPct: 17.3,
+    dcComfortNeutralPct: 17.3,
     dcComfortLowPct: 35.6,
+    dcComfortApartments: 3.92,
+    dcComfortStudents: 3.80,
+    dcComfortHouses: 2.87,
     recycledWaterScore: 3.87,
     recycledWaterPosPct: 72.8,
     priorityCheapestBillPct: 42.6,
     priorityReliabilityPct: 33.0,
     priorityCombinedPct: 75.6,
     topConcernNoiseVibrationPct: 35.1,
-    concernFireSafetyPct: 26.6,
-    concernWaterContamPct: 26.6,
+    topConcernFirePct: 26.6,
+    topConcernWaterPct: 26.6,
+    topThreeConcernsCombinedPct: 88.3,
   }),
 });
 
@@ -201,7 +266,7 @@ export const SCENARIO_LIST = Object.freeze([
     label: 'Nominal 2045 Design',
     shortLabel: 'Nominal 2045',
     badge: '100% IT · 10°C',
-    description: 'Full 10.0 MW IT load at 98% capture, Dublin mean 10°C ambient: 228% gross / 209% net coverage across 70/35°C EN 253 network (u_BE = 47.8%).',
+    description: 'Full 10.0 MW IT load at 98% capture (85,848 MWh_th/yr), Dublin mean 10°C ambient, 209.2% net (228.2% gross) heat coverage over 30 km EN 253 70/35°C ring.',
     params: Object.freeze({
       utilization: 1.0,
       heatCaptureEff: 0.98,
@@ -217,10 +282,10 @@ export const SCENARIO_LIST = Object.freeze([
   }),
   Object.freeze({
     id: 'winter_cold_snap',
-    label: 'Winter Design Day (−3°C)',
-    shortLabel: 'Design Day −3°C',
+    label: 'Winter Cold Snap (−3°C)',
+    shortLabel: 'Cold Snap −3°C',
     badge: '100% IT · −3°C',
-    description: 'Peak −3°C design-day demand (9.52 MW_th + 0.39 MW_th EN 253 loss = 9.91 MW_th) vs 9.80 MW_th captured (−0.11 MW_th gap covered by 2,500 m³ store).',
+    description: 'Design-day −3°C peak demand (9.52 MW_th + 0.39 MW_th EN 253 pipe loss = 9.91 MW_th) met by 9.80 MW_th waste heat + 0.11 MW_th diurnal store trim.',
     params: Object.freeze({
       utilization: 1.0,
       heatCaptureEff: 0.98,
@@ -236,13 +301,13 @@ export const SCENARIO_LIST = Object.freeze([
   }),
   Object.freeze({
     id: 'winter_stress_60',
-    label: 'Cautious Winter (−3°C)',
-    shortLabel: 'Cautious −3°C',
-    badge: 'u=0.70 · HTHP On',
-    description: 'Cautious winter −3°C (u=0.70, f_cap=0.80 → 5.60 MW_th vs 9.91 MW_th peak): 4.31 MW_th gap met by 2,500 m³ store (91.4 MWh usable) + 8.0 MW_th HTHP (48 h).',
+    label: 'Cold Snap + 60% Stress',
+    shortLabel: '60% Stress −3°C',
+    badge: '60% IT · HTHP On',
+    description: 'Severe winter −3°C with DC throttled to 60% (5.88 MW_th vs 9.91 MW_th incl. pipe loss). 2,500 m³ store + 8.0 MW_th HTHP cover −4.03 MW_th deficit.',
     params: Object.freeze({
-      utilization: 0.70,
-      heatCaptureEff: 0.80,
+      utilization: 0.60,
+      heatCaptureEff: 0.98,
       ambientTempC: -3.0,
       rainfallMultiplier: 1.1,
       cisternSoc: 0.88,
@@ -258,7 +323,7 @@ export const SCENARIO_LIST = Object.freeze([
     label: 'Vault 3 Fault + SDN Reroute',
     shortLabel: 'Vault 3 Fault',
     badge: 'V3 Fault · SDN',
-    description: 'Vault 3 offline. Optical NANF HCF ring reroutes V2X traffic (143.2 μs) and SDN shifts 8.0 MW IT load across healthy vaults (70.1× vs EN 253 pumping).',
+    description: 'Vault 3 offline. 3.0 km hollow-core optical ring sustains 87.34% local breakout and SDN shifts 8.0 MW IT load across healthy vaults (70.1× vs EN 253 pumping + loss).',
     params: Object.freeze({
       utilization: 0.80,
       heatCaptureEff: 0.98,
@@ -274,10 +339,10 @@ export const SCENARIO_LIST = Object.freeze([
   }),
   Object.freeze({
     id: 'summer_exergy',
-    label: 'Summer Surplus Cascade',
+    label: 'Summer 3-Tier Surplus Cascade',
     shortLabel: 'Summer Cascade',
-    badge: '24°C · 0.4 MW ORC',
-    description: 'Steady DHW baseload (3.01 MW_th + 0.39 MW_th loss) leaves 6.40 MW_th surplus routed to 75°C commercial sales, ~0.4 MW_e Micro-ORC (7.2–8.3% eff.), and dry coolers.',
+    badge: '24°C · Buyers + ORC',
+    description: 'Summer DHW baseload (3.01 MW_th + 0.39 MW_th pipe loss = 3.40 MW_th) leaves 6.40 MW_th surplus routed to Direct Heat Buyers (€95/MWh), 0.4 MW_e PFAS-free ORC (7.2–8.3%), and N+1 dry coolers.',
     params: Object.freeze({
       utilization: 1.0,
       heatCaptureEff: 0.98,
@@ -296,7 +361,7 @@ export const SCENARIO_LIST = Object.freeze([
     label: 'Dublin 44-Day Drought',
     shortLabel: 'Dublin Drought',
     badge: '0× Rain · 6,700 m³',
-    description: 'Zero rainfall input; 10,000 m³ RC drought cistern (6,700 m³ min storage = 44-day reserve at 152 m³/d) & sealed Grade A UPW loop avoid 157.7–175.2k m³/yr.',
+    description: 'Zero rainfall input; closed-loop microfluidic cooling & 10,000 m³ cistern (6,700 m³ minimum reserve) sustain 44-day drought autonomy.',
     params: Object.freeze({
       utilization: 1.0,
       heatCaptureEff: 0.98,
@@ -312,14 +377,14 @@ export const SCENARIO_LIST = Object.freeze([
   }),
   Object.freeze({
     id: 'conservative_stress',
-    label: 'Cautious (u=0.70, f=0.80)',
-    shortLabel: 'Cautious Base',
+    label: 'Conservative (u=0.70, f=0.80)',
+    shortLabel: 'Conservative',
     badge: 'u=0.70 · f=0.80',
-    description: 'Cautious annual case: 70% IT load and 80% capture yield 49,056 MWh_th/yr (130% gross / 120% net of 37,612 MWh/yr + 3,421 MWh loss; u_BE = 58.6%).',
+    description: 'Conservative −3°C stress margin: 70% IT load and 80% capture yield 49,056 MWh_th/yr (119.6% net of 41,033 MWh_th/yr; −4.31 MW_th peak gap covered by store + HTHP).',
     params: Object.freeze({
       utilization: 0.70,
       heatCaptureEff: 0.80,
-      ambientTempC: 10.0,
+      ambientTempC: -3.0,
       rainfallMultiplier: 0.85,
       cisternSoc: 0.78,
       thermalStoreSoc: 0.65,
@@ -361,12 +426,12 @@ export function clamp(val, min, max) {
 export function computeDistrictDemandMw(ambientTempC) {
   const T = Number.isFinite(ambientTempC) ? ambientTempC : 10.0;
   const heatingDeltaK = Math.max(0, CONSTANTS.THERMAL.BALANCE_TEMP_C - T);
-  return CONSTANTS.THERMAL.SUMMER_DHW_BASELINE_MW + heatingDeltaK * CONSTANTS.THERMAL.SPACE_HEAT_SLOPE_MW_PER_K;
+  return CONSTANTS.THERMAL.DHW_BASELOAD_MW + heatingDeltaK * CONSTANTS.THERMAL.SPACE_HEAT_SLOPE_MW_PER_K;
 }
 
 export function computeHthpCop(ambientTempC) {
-  const T = clamp(Number.isFinite(ambientTempC) ? ambientTempC : 10.0, -5, 25);
-  const ratio = (T + 3) / 28;
+  const T = clamp(Number.isFinite(ambientTempC) ? ambientTempC : 10.0, -3.0, 25.0);
+  const ratio = (T + 3.0) / 28.0;
   return clamp(
     CONSTANTS.THERMAL.HTHP_COP_MIN + ratio * (CONSTANTS.THERMAL.HTHP_COP_MAX - CONSTANTS.THERMAL.HTHP_COP_MIN),
     CONSTANTS.THERMAL.HTHP_COP_MIN,
@@ -509,44 +574,38 @@ export function computeSimulation(inputState = {}) {
     bessMode = 'Discharging (Peak Shave)';
   }
 
-  // 3. Thermal & EN 253 Network Hydraulic Flows
+  // 3. Thermal & Hydraulic Flows (EN 253 70/35°C Network)
   const capturedHeatMw = totalItMw * s.heatCaptureEff;
   const annualCapturedHeatMWh = capturedHeatMw * CONSTANTS.DC.HOURS_PER_YEAR;
+  const annualCoveragePct = (annualCapturedHeatMWh / CONSTANTS.THERMAL.ANNUAL_DEMAND_WITH_LOSS_MWH) * 100;
   const annualGrossCoveragePct = (annualCapturedHeatMWh / CONSTANTS.THERMAL.ANNUAL_DISTRICT_DEMAND_MWH) * 100;
-  const annualNetDemandMWh = CONSTANTS.THERMAL.ANNUAL_DISTRICT_DEMAND_MWH + CONSTANTS.THERMAL.RING_LOSS_MWH_YR;
-  const annualCoveragePct = (annualCapturedHeatMWh / annualNetDemandMWh) * 100;
+  const annualSurplusMWh = Math.max(0, annualCapturedHeatMWh - CONSTANTS.THERMAL.ANNUAL_DEMAND_WITH_LOSS_MWH);
 
-  const primaryGrossFlowLs = CONSTANTS.THERMAL.PRIMARY_NOMINAL_GROSS_LS * loadRatio;
-  const primaryGrossFlowLmin = primaryGrossFlowLs * 60;
+  const primaryGrossFlowLmin = CONSTANTS.THERMAL.PRIMARY_NOMINAL_GROSS_LMIN * loadRatio;
+  const primaryGrossFlowLs = primaryGrossFlowLmin / 60;
   const primaryNetHeatMw = capturedHeatMw * CONSTANTS.THERMAL.PRIMARY_GROSS_SHARE;
   const primaryNetFlowLmin = primaryGrossFlowLmin * s.heatCaptureEff;
 
-  const secondaryGrossFlowLs = CONSTANTS.THERMAL.SECONDARY_NOMINAL_GROSS_LS * loadRatio;
-  const secondaryGrossFlowLmin = secondaryGrossFlowLs * 60;
+  const secondaryGrossFlowLmin = CONSTANTS.THERMAL.SECONDARY_NOMINAL_GROSS_LMIN * loadRatio;
+  const secondaryGrossFlowLs = secondaryGrossFlowLmin / 60;
   const secondaryNetHeatMw = capturedHeatMw * CONSTANTS.THERMAL.SECONDARY_GROSS_SHARE;
   const secondaryNetFlowLmin = secondaryGrossFlowLmin * s.heatCaptureEff;
 
-  const districtDemandMw = computeDistrictDemandMw(s.ambientTempC);
   const pipeLossMw = CONSTANTS.THERMAL.RING_LOSS_MW;
-  const totalNetworkDemandMw = districtDemandMw + pipeLossMw;
+  const districtDemandMw = computeDistrictDemandMw(s.ambientTempC);
+  const grossDemandWithLossMw = districtDemandMw + pipeLossMw;
   const annualisedDemandMWh = districtDemandMw * CONSTANTS.DC.HOURS_PER_YEAR;
-  const netThermalBalanceMw = capturedHeatMw - totalNetworkDemandMw;
-  const basePumpingKw = CONSTANTS.THERMAL.PUMPING_ANNUAL_MWH_YR * 1000 / CONSTANTS.DC.HOURS_PER_YEAR;
-  const ringPumpingKw = basePumpingKw * loadRatio * (s.sdnEnabled ? 1.0 : 1.45);
+  const netThermalBalanceMw = capturedHeatMw - grossDemandWithLossMw;
+  const ringPumpingKw = CONSTANTS.THERMAL.TOTAL_PUMPING_KW_AVG * loadRatio * (s.sdnEnabled ? 1.0 : 1.45);
 
-  // 4. Canonical 3-Tier Surplus Cascade vs Cold-Snap / Scenario B Deficit Coverage
+  // 4. 3-Tier Summer Surplus Cascade vs Cold-Snap Deficit Coverage
   let surplusMw = 0;
   let deficitMw = 0;
   let thermalStoreChargeMw = 0;
   let thermalStoreDischargeMw = 0;
-  let commercialHeatSalesMw = 0;
-  let tcesChargeMw = 0;
-  let tiPtesChargeMw = 0;
-  let tiPtesElectricEqMw = 0;
+  let directHeatBuyersMw = 0;
   let orcThermalInputMw = 0;
   let orcOutputKw = 0;
-  let mofChillerMw = 0;
-  let mofCoolingMw = 0;
   let dryCoolerRejectionMw = 0;
   let hthpThermalOutputMw = 0;
   let hthpElectricalMw = 0;
@@ -555,37 +614,34 @@ export function computeSimulation(inputState = {}) {
 
   if (netThermalBalanceMw >= 0) {
     surplusMw = netThermalBalanceMw;
-    thermalStoreChargeMw = s.thermalStoreSoc < 0.95 ? Math.min(surplusMw, 0.80) : 0;
+    thermalStoreChargeMw = s.thermalStoreSoc < 0.95 ? Math.min(surplusMw, 1.0) : 0.0;
     const rem1 = surplusMw - thermalStoreChargeMw;
-    // Tier 1: Direct 70-75 C commercial heat sales (pools, greenhouses, laundries)
-    commercialHeatSalesMw = Math.min(rem1 * 0.25, 1.40);
-    const rem2 = rem1 - commercialHeatSalesMw;
-    // Tier 2: ~0.4 MW_e Micro-ORC (7.2-8.3% of 75 C surplus)
-    orcThermalInputMw = Math.min(rem2 * 0.80, 5.10);
-    orcOutputKw = Math.min(CONSTANTS.THERMAL.ORC_MAX_KW_E, orcThermalInputMw * 1000 * 0.078);
-    // Tier 3: N+1 Low-Noise Dry Coolers reject remaining surplus
-    dryCoolerRejectionMw = Math.max(0, rem2 - orcThermalInputMw);
+    // Tier 1: Direct 70-75°C Heat Buyers (€95/MWh)
+    directHeatBuyersMw = Math.min(rem1 * 0.25, 1.25);
+    const rem2 = rem1 - directHeatBuyersMw;
+    // Tier 2: 0.4 MW (400 kW_e) PFAS-free Micro-ORC (7.2-8.3% eff., nominal 7.8%)
+    const orcMaxThermalMw = CONSTANTS.THERMAL.ORC_MAX_KW_E / (1000.0 * CONSTANTS.THERMAL.ORC_ETA_NOMINAL);
+    orcThermalInputMw = Math.min(rem2, orcMaxThermalMw);
+    orcOutputKw = Math.min(
+      CONSTANTS.THERMAL.ORC_MAX_KW_E,
+      orcThermalInputMw * 1000.0 * CONSTANTS.THERMAL.ORC_ETA_NOMINAL
+    );
+    // Tier 3: N+1 Dry Coolers (€0/MWh)
+    dryCoolerRejectionMw = Math.max(0.0, rem2 - orcThermalInputMw);
   } else {
     deficitMw = -netThermalBalanceMw;
-    thermalStoreDischargeMw = s.thermalStoreSoc > 0.05 ? Math.min(deficitMw, 4.0) : 0;
-    hthpThermalOutputMw = Math.min(CONSTANTS.THERMAL.HTHP_MAX_MW_TH, Math.max(0, deficitMw - thermalStoreDischargeMw));
+    thermalStoreDischargeMw = s.thermalStoreSoc > 0.05 ? Math.min(deficitMw * 0.45, 4.0) : 0.0;
+    hthpThermalOutputMw = Math.min(CONSTANTS.THERMAL.HTHP_MAX_MW_TH, Math.max(0.0, deficitMw - thermalStoreDischargeMw));
     hthpElectricalMw = hthpThermalOutputMw / hthpCop;
-    unmetThermalDeficitMw = Math.max(0, deficitMw - thermalStoreDischargeMw - hthpThermalOutputMw);
-  }
-
-  // Scenario B fallback (45 C silicon limit -> central HTHPs boost 40 -> 75 C)
-  let scenarioBElecMw = 0;
-  if (s.hthpScenarioB && capturedHeatMw > 0) {
-    const boostHeatMw = Math.min(CONSTANTS.THERMAL.SCENARIO_B_EXTRA_HTHP_MW, totalNetworkDemandMw);
-    scenarioBElecMw = boostHeatMw / hthpCop;
+    unmetThermalDeficitMw = Math.max(0.0, deficitMw - thermalStoreDischargeMw - hthpThermalOutputMw);
   }
 
   const netGridDrawMw = Math.max(
     0,
-    grossFacilityMw + hthpElectricalMw + scenarioBElecMw + ringPumpingKw / 1000 - pvOutputMw - orcOutputKw / 1000 - bessDischargeMw + bessChargeMw
+    grossFacilityMw + hthpElectricalMw + ringPumpingKw / 1000 - pvOutputMw - orcOutputKw / 1000 - bessDischargeMw + bessChargeMw
   );
 
-  // 5. Hydrological Loop (10 ha inert roofs -> 55,620 m3/yr @ 1x; 152 m3/d; 10,000 m3 cistern)
+  // 5. Hydrological Loop (10 ha inert roofs, 10,000 m³ cistern, 44-day reserve)
   const annualHarvestPer100kM3 =
     CONSTANTS.HYDROLOGY.DUBLIN_RAINFALL_MM_YR *
     s.rainfallMultiplier *
@@ -605,7 +661,7 @@ export function computeSimulation(inputState = {}) {
   const droughtAutonomyDays = cisternVolumeM3 / CONSTANTS.HYDROLOGY.DAILY_WATER_DEMAND_M3;
   const fullTankAutonomyDays = CONSTANTS.HYDROLOGY.CISTERN_CAPACITY_M3 / CONSTANTS.HYDROLOGY.DAILY_WATER_DEMAND_M3;
 
-  // 6. Optical Ring & Autonomous Pod Safety
+  // 6. Optical Ring & SDN Telemetry
   const activeLocalE2eRttUs =
     alloc.faultedVaultCount > 0
       ? CONSTANTS.OPTICAL.LOCAL_E2E_RTT_US + CONSTANTS.OPTICAL.INTER_VAULT_RTT_US * alloc.faultedVaultCount
@@ -615,11 +671,13 @@ export function computeSimulation(inputState = {}) {
   const cloudBlindTravelM = podSpeedMs * (CONSTANTS.OPTICAL.CLOUD_CONTROL_LOOP_MS / 1000);
   const wanPowerSavedMWhYr = CONSTANTS.OPTICAL.WAN_POWER_SAVED_MWH_YR * loadRatio;
 
-  // 7. Carbon & Financials (Ali 2026b factors)
-  const heatShare = Math.min(1, annualCapturedHeatMWh / annualNetDemandMWh);
-  const avoidedHeatingCo2TonYr = CONSTANTS.FINANCIAL.AVOIDED_HEATING_CO2_TON_YR * heatShare;
+  // 7. Carbon & Financials
+  const avoidedHeatingCo2TonYr =
+    CONSTANTS.FINANCIAL.AVOIDED_HEATING_CO2_TON_YR * Math.min(1, annualCapturedHeatMWh / CONSTANTS.THERMAL.ANNUAL_DEMAND_WITH_LOSS_MWH);
   const avoidedPueCo2TonYr = CONSTANTS.FINANCIAL.AVOIDED_PUE_CO2_TON_YR * loadRatio;
   const totalAvoidedCo2TonYr = avoidedHeatingCo2TonYr + avoidedPueCo2TonYr;
+  const residualDcCo2MinTonYr = CONSTANTS.FINANCIAL.RESIDUAL_DC_CO2_MIN_TON_YR * loadRatio;
+  const residualDcCo2MaxTonYr = CONSTANTS.FINANCIAL.RESIDUAL_DC_CO2_MAX_TON_YR * loadRatio;
 
   return {
     inputs: s,
@@ -644,8 +702,11 @@ export function computeSimulation(inputState = {}) {
       heatCaptureEff: s.heatCaptureEff,
       capturedHeatMw,
       annualCapturedHeatMWh,
-      annualGrossCoveragePct,
       annualCoveragePct,
+      annualGrossCoveragePct,
+      annualSurplusMWh,
+      pipeLossMw,
+      grossDemandWithLossMw,
       primaryGrossFlowLmin,
       primaryGrossFlowLs,
       primaryNetHeatMw,
@@ -655,33 +716,34 @@ export function computeSimulation(inputState = {}) {
       secondaryNetHeatMw,
       secondaryNetFlowLmin,
       districtDemandMw,
-      pipeLossMw,
-      totalNetworkDemandMw,
       annualisedDemandMWh,
       netThermalBalanceMw,
       surplusMw,
       deficitMw,
       thermalStoreSoc: s.thermalStoreSoc,
       thermalStoreEnergyMWh: CONSTANTS.THERMAL.THERMAL_STORE_MWH * s.thermalStoreSoc,
-      thermalStoreUsableMWh: CONSTANTS.THERMAL.THERMAL_STORE_USABLE_MWH * s.thermalStoreSoc,
       thermalStoreChargeMw,
       thermalStoreDischargeMw,
-      commercialHeatSalesMw,
-      tcesChargeMw,
-      tiPtesChargeMw,
-      tiPtesElectricEqMw,
+      directHeatBuyersMw,
       orcThermalInputMw,
       orcOutputKw,
-      mofChillerMw,
-      mofCoolingMw,
       dryCoolerRejectionMw,
       hthpThermalOutputMw,
       hthpElectricalMw,
       hthpCop,
       scenarioBActive: Boolean(s.hthpScenarioB),
-      scenarioBElecMw,
       unmetThermalDeficitMw,
       ringPumpingKw,
+      /** @deprecated M1 V2 compatibility alias (removed from Final Report cascade) */
+      tcesChargeMw: 0,
+      /** @deprecated M1 V2 compatibility alias (removed from Final Report cascade) */
+      tiPtesChargeMw: 0,
+      /** @deprecated M1 V2 compatibility alias (removed from Final Report cascade) */
+      tiPtesElectricEqMw: 0,
+      /** @deprecated M1 V2 compatibility alias (removed from Final Report cascade) */
+      mofChillerMw: 0,
+      /** @deprecated M1 V2 compatibility alias (removed from Final Report cascade) */
+      mofCoolingMw: 0,
     },
     hydrology: {
       rainfallMultiplier: s.rainfallMultiplier,
@@ -692,8 +754,11 @@ export function computeSimulation(inputState = {}) {
       cisternSoc: s.cisternSoc,
       cisternVolumeM3,
       cisternCapacityM3: CONSTANTS.HYDROLOGY.CISTERN_CAPACITY_M3,
+      minReserveM3: CONSTANTS.HYDROLOGY.MIN_RESERVE_M3,
       droughtAutonomyDays,
       fullTankAutonomyDays,
+      upwMakeupMaxM3Yr: CONSTANTS.HYDROLOGY.UPW_MAKEUP_MAX_M3_YR,
+      upwGrade: CONSTANTS.HYDROLOGY.WATER_GRADE_UPW,
       avoidedPotableWaterM3Yr: CONSTANTS.HYDROLOGY.AVOIDED_POTABLE_WATER_M3_YR,
     },
     optical: {
@@ -701,20 +766,30 @@ export function computeSimulation(inputState = {}) {
       sdnEfficiencyFactor: CONSTANTS.OPTICAL.SDN_EFFICIENCY_FACTOR,
       sdnShiftedMw: alloc.sdnShiftedMw,
       reroutedFromFaultMw: alloc.reroutedFromFaultMw,
+      localNetRttUs: CONSTANTS.OPTICAL.LOCAL_NET_RTT_US,
       interVaultRttUs: CONSTANTS.OPTICAL.INTER_VAULT_RTT_US,
+      localFixedFibreE2eUs: CONSTANTS.OPTICAL.LOCAL_FIXED_FIBRE_E2E_US,
       activeLocalE2eRttUs,
-      localBlindTravelMm,
+      cloudNetRttUs: CONSTANTS.OPTICAL.CLOUD_NET_RTT_US,
       cloudTransportRttMs: CONSTANTS.OPTICAL.CLOUD_TRANSPORT_RTT_MS,
-      cloudControlLoopMs: CONSTANTS.OPTICAL.CLOUD_CONTROL_LOOP_MS,
-      cloudBlindTravelM,
+      cloudFixedFibreRttMs: CONSTANTS.OPTICAL.CLOUD_FIXED_FIBRE_RTT_MS,
       localBreakoutPct: CONSTANTS.OPTICAL.LOCAL_BREAKOUT_PCT,
+      ringSwitchingKw: CONSTANTS.OPTICAL.RING_SWITCHING_KW,
       wanPowerSavedMWhYr,
+      /** @deprecated M1 V2 compatibility alias */
+      localBlindTravelMm,
+      /** @deprecated M1 V2 compatibility alias */
+      cloudControlLoopMs: CONSTANTS.OPTICAL.CLOUD_CONTROL_LOOP_MS,
+      /** @deprecated M1 V2 compatibility alias */
+      cloudBlindTravelM,
     },
     financial: {
       ...CONSTANTS.FINANCIAL,
       avoidedHeatingCo2TonYr,
       avoidedPueCo2TonYr,
       totalAvoidedCo2TonYr,
+      residualDcCo2MinTonYr,
+      residualDcCo2MaxTonYr,
     },
     survey: CONSTANTS.SURVEY,
   };
@@ -723,14 +798,14 @@ export function computeSimulation(inputState = {}) {
 function makeVaultInspector(idx) {
   return {
     title: `Subterranean AI Vault ${idx + 1} (2.0 MW)`,
-    category: 'Level −4 Bedrock · Data Centre',
+    category: 'Level −4 Bedrock · 11-Barrier Plaza Vault',
     description:
-      'Reinforced-concrete vault (25 × 16 m, 100-yr EN 1990 life) at Level −4 bedrock beneath public plazas. Isolated by floating acoustic slabs, 1.0 m perimeter vibration trenches, and <110 dB water-mist suppression.',
+      'Reinforced-concrete Level −4 vault (25 × 16 × 6 m = 400 m², 8–12 m depth) beneath car-free public plazas. Protected by 11 safety and acoustic barriers including floating concrete slab on elastomeric rubber bearings, 1.0 m perimeter trench, grounded copper EMF mesh, and <110 dB low-pressure water-mist suppression.',
     specs: [
-      '2.0 MW IT capacity · 800 VDC SSTs (−5% loss; HTS busways optional)',
-      '43 m³ 15-min thermal buffer tank (ΔT = 10 K · 215 m³ district total)',
+      '2.0 MW IT (8 × 250 kW racks) · 800 VDC busways (HTS optional) · PUE 1.015',
+      '43.0 m³ 15-min vault buffer tank (215 m³ total) + EN 1717 UPW air-gap tank',
       'In-silicon microfluidic cooling: 75°C primary / 45°C secondary',
-      '1.00 km NANF Hollow-Core Fiber ring hop (8.16 μs RTT)',
+      '1.00 km NANF Hollow-Core Fibre ring hop (8.16 μs RTT)',
     ],
     getLiveMetrics: (sim) => {
       const v = sim.vaults[idx];
@@ -738,7 +813,7 @@ function makeVaultInspector(idx) {
         ['Status', v.faulted ? 'FAULTED (OFFLINE)' : 'ONLINE (NOMINAL)'],
         ['IT Load', `${v.itMw.toFixed(2)} / 2.00 MW (${v.loadPct.toFixed(0)}%)`],
         ['Captured Heat', `${v.heatMw.toFixed(2)} MW_th`],
-        ['75°C Primary Flow', `${(v.flowPrimaryLmin / 60).toFixed(2)} L/s (${v.flowPrimaryLmin.toFixed(0)} L/min)`],
+        ['75°C Primary Flow', `${v.flowPrimaryLmin.toFixed(1)} L/min`],
         ['Zone Thermal Weight', `${(v.zoneWeight * 100).toFixed(0)}%`],
       ];
     },
@@ -752,18 +827,36 @@ export const SUBSYSTEM_INFO = Object.freeze({
   vault_3: makeVaultInspector(3),
   vault_4: makeVaultInspector(4),
 
-  thermal_store: {
-    title: '2,500 m³ Stratified Pressurised Thermal Store',
-    category: 'Loop 2 · Thermal Buffering',
+  energy_centre: {
+    title: 'Civic Energy Centre Superblock (5.0 ha)',
+    category: 'District Thermal & Grid Hub',
     description:
-      'Insulated stratified water tank (ΔT = 35 K, 101.6 MWh_th gross / 91.4 MWh_th usable) sustaining average winter demand for 15 h with zero DC heat and 48 h alongside the 8.0 MW_th backup HTHPs.',
+      'Dedicated 5.0 ha civic utility compound housing the 2,500 m³ pressurised thermal store, 8.0 MW_th backup heat pump bank, 0.4 MW_e PFAS-free micro-ORC, N+1 dry coolers, 8 MW / 32 MWh LFP BESS yard, and water filtration plant.',
     specs: [
-      'Volume: 2,500 m³ insulated steel/RC tank (100-yr civil life)',
-      'Capacity: 101.6 MWh_th gross / 91.4 MWh_th usable (ΔT = 35 K)',
-      '15 h winter carry standalone · 48 h peak resilience w/ 8.0 MW HTHP',
+      'EN 253 70/35°C interface (30 km network, 13.0 W/m loss = 0.39 MW)',
+      '2,500 m³ thermal store (91.4 MWh usable) + 8.0 MW_th backup heat pumps',
+      '0.4 MW_e PFAS-free ORC + N+1 dry coolers (zero cooling towers)',
     ],
     getLiveMetrics: (sim) => [
-      ['State of Charge', `${(sim.thermal.thermalStoreSoc * 100).toFixed(0)}% (${sim.thermal.thermalStoreUsableMWh.toFixed(1)} / 91.4 MWh usable)`],
+      ['Captured Waste Heat', `${sim.thermal.capturedHeatMw.toFixed(2)} MW_th`],
+      ['Demand (incl. 0.39 MW loss)', `${sim.thermal.grossDemandWithLossMw.toFixed(2)} MW_th`],
+      ['Net Coverage (Gross)', `${sim.thermal.annualCoveragePct.toFixed(1)}% (${sim.thermal.annualGrossCoveragePct.toFixed(1)}%)`],
+      ['BESS Dispatch', `${sim.electrical.bessMode}`],
+    ],
+  },
+
+  thermal_store: {
+    title: '2,500 m³ Pressurised Thermal Store (ΔT = 35 K)',
+    category: 'Loop 2 · Thermal Buffering',
+    description:
+      'Insulated pressurised stratified water tank (ΔT = 35 K, 101.6 MWh gross / 91.4 MWh usable, 15 h winter-average carry) buffering diurnal swings and −3°C cold-snap peaks alongside the 8.0 MW_th backup HTHPs.',
+    specs: [
+      'Volume: 2,500 m³ pressurised steel/RC tank (ΔT = 35 K)',
+      'Capacity: 101.6 MWh gross / 91.4 MWh usable (15 h carry)',
+      'Combined >48 h peak resilience with 8.0 MW_th backup heat pumps',
+    ],
+    getLiveMetrics: (sim) => [
+      ['State of Charge', `${(sim.thermal.thermalStoreSoc * 100).toFixed(0)}% (${sim.thermal.thermalStoreEnergyMWh.toFixed(1)} MWh_th)`],
       ['Charge Rate', `${sim.thermal.thermalStoreChargeMw.toFixed(2)} MW_th`],
       ['Discharge Rate', `${sim.thermal.thermalStoreDischargeMw.toFixed(2)} MW_th`],
     ],
@@ -773,136 +866,128 @@ export const SUBSYSTEM_INFO = Object.freeze({
     title: '8.0 MW_th Natural-Refrigerant Backup HTHP Bank',
     category: 'Loop 2 · Peaking & Scenario B',
     description:
-      'High-temperature heat pumps covering cautious −3°C cold-snap deficits (−4.31 MW_th) and Scenario B fallback (40°C → 75°C condensing at COP 4.0–6.0; ~8.5 MW / €5.1M for full boost, +€33/MWh).',
+      'Backup air-source heat pumps (8.0 MW_th, COP 2.5) and Scenario B 45°C → 75°C fallback upgrade (~8.5 MW_th, COP 4.0–6.0, +€33/MWh LCOH) guaranteeing >48 h cold-snap resilience.',
     specs: [
-      'Rated thermal output: 8.0 MW_th (natural refrigerant)',
-      'Scenario B COP band: 4.0 – 6.0 (5.9–8.8 GWh_e/yr, LCOH → €126/MWh)',
-      'Covers −4.31 MW_th cautious deficit at −3°C & 48 h outage resilience',
+      'Backup capacity: 8.0 MW_th (COP 2.5) for >48 h peak resilience',
+      'Scenario B fallback (40°C → 75°C): COP 4.0–6.0 (Carnot 9.95, +€33/MWh)',
+      'Covers −4.31 MW_th cautious peak gap at −3°C (u=0.70, f=0.80)',
     ],
     getLiveMetrics: (sim) => [
       ['Thermal Output', `${sim.thermal.hthpThermalOutputMw.toFixed(2)} MW_th`],
-      ['Electrical Draw', `${(sim.thermal.hthpElectricalMw + sim.thermal.scenarioBElecMw).toFixed(2)} MW_e`],
+      ['Electrical Draw', `${sim.thermal.hthpElectricalMw.toFixed(2)} MW_e`],
       ['Operating COP', `${sim.thermal.hthpCop.toFixed(2)}`],
-      ['Scenario B Fallback', sim.thermal.scenarioBActive ? 'Armed (40°C → 75°C, +€33/MWh)' : 'Standby'],
+      ['Scenario B Fallback', sim.thermal.scenarioBActive ? 'Armed (45°C → 75°C)' : 'Standby'],
     ],
   },
 
-  tces: {
-    title: 'Optional R&D Pad — SrBr₂ / K₂CO₃ TCES (Excluded from Base)',
-    category: 'Optional R&D · Not in Base CapEx',
+  direct_heat_buyers: {
+    title: 'Tier 1 Direct 70–75°C Heat Buyers (€95/MWh)',
+    category: '3-Tier Summer Surplus Cascade · Tier 1',
     description:
-      'Thermochemical energy storage was evaluated during early concept work and excluded from the canonical RAKDA-USCI base CapEx and 3-tier surplus cascade.',
+      'Industrial, commercial, leisure pool, laundry, greenhouse, and adsorption-cooling offtakers purchasing high-exergy 70–75°C surplus heat directly before power conversion.',
     specs: [
-      'Status: Excluded from €136.66M base CapEx & LCOH model',
-      'Replaced by direct 70–75°C commercial sales + 0.4 MW_e Micro-ORC + Dry Coolers',
+      'Tariff: €95/MWh direct thermal offtake',
+      'Priority Tier #1 of 44,816 MWh_th/yr surplus (35,852 MWh @ 75°C)',
+      'Feeds swimming pools, commercial laundries & greenhouses',
     ],
     getLiveMetrics: (sim) => [
-      ['Base Cascade Allocation', '0.00 MW_th (Excluded from base scope)'],
+      ['Active Buyer Offtake', `${sim.thermal.directHeatBuyersMw.toFixed(2)} MW_th`],
       ['Total Surplus Available', `${sim.thermal.surplusMw.toFixed(2)} MW_th`],
-    ],
-  },
-
-  ti_ptes: {
-    title: 'Optional R&D Pad — TI-PTES Carnot Battery (Excluded from Base)',
-    category: 'Optional R&D · Not in Base CapEx',
-    description:
-      'Thermally-Integrated Pumped Thermal Energy Storage is excluded from the canonical RAKDA-USCI base CapEx and 3-tier surplus cascade (future R&D option only).',
-    specs: [
-      'Status: Excluded from €136.66M base CapEx & DCF model',
-      'Active grid firming delivered by 8 MW / 32 MWh LFP BESS',
-    ],
-    getLiveMetrics: (sim) => [
-      ['Base Cascade Allocation', '0.00 MW_th (Excluded from base scope)'],
-      ['Active BESS Mode', sim.electrical.bessMode],
+      ['Annual Surplus Pool', `${sim.thermal.annualSurplusMWh.toFixed(0)} MWh_th/yr`],
     ],
   },
 
   micro_orc: {
-    title: 'Summer Residual Micro-ORC Skid (~0.4 MW_e)',
-    category: 'Exergy Cascade Tier 2 · Power Recovery',
+    title: '0.4 MW_e (400 kW_e) PFAS-Free Micro-ORC Skid',
+    category: '3-Tier Summer Surplus Cascade · Tier 2',
     description:
-      'PFAS-free Organic Rankine Cycle turbine converting 75°C summer surplus (17.2% Carnot ceiling @ 15°C sink → 7.2–8.3% η_ORC) into 2.60–2.97 GWh_e/yr (~0.4 MW_e, €0.35M/yr / +€3.5M utility NPV).',
+      'PFAS-free Organic Rankine Cycle turbine converting residual 75°C surplus heat into clean electricity at 7.2–8.3% efficiency (2.60–2.97 GWh_e/yr, ~€10/MWh thermal value, +€0.35M/yr revenue).',
     specs: [
-      'Carnot ceiling: 17.2% (75°C vs 15°C sink) → 7.2–8.3% η_ORC',
-      'Output: ~0.4 MW_e (2.60–2.97 GWh_e/yr · €0.35M/yr revenue)',
+      'Rated output: 400 kW_e (0.4 MW_e) PFAS-free working fluid',
+      'Thermal efficiency: 7.2–8.3% (17.2% Carnot limit, 7.8% nominal)',
+      'Annual generation: 2,595–2,966 MWh_e/yr (+€3.5M NPV)',
     ],
     getLiveMetrics: (sim) => [
-      ['Thermal Input (75°C)', `${sim.thermal.orcThermalInputMw.toFixed(2)} MW_th`],
+      ['Thermal Input', `${sim.thermal.orcThermalInputMw.toFixed(2)} MW_th`],
       ['Electrical Generation', `${sim.thermal.orcOutputKw.toFixed(1)} kW_e`],
-      ['Commercial Heat Sales', `${sim.thermal.commercialHeatSalesMw.toFixed(2)} MW_th`],
-    ],
-  },
-
-  mof_chiller: {
-    title: 'Tier 1 Commercial Heat & Optional Adsorption Cooling',
-    category: 'Exergy Cascade Tier 1 · 75°C Direct Sales',
-    description:
-      'Direct 70–75°C heat sales to local commercial buyers (pools, laundries, greenhouses, thermally driven adsorption chillers) delivering 1.8×–12.5× ORC value.',
-    specs: [
-      'Priority Tier #1 of 44,816 MWh/yr summer surplus (35,852 MWh @ 75°C)',
-      'Direct heat value ~€95/MWh vs ~€10/MWh thermal input for ORC',
-    ],
-    getLiveMetrics: (sim) => [
-      ['Tier 1 Commercial Sales', `${sim.thermal.commercialHeatSalesMw.toFixed(2)} MW_th`],
-      ['Total Surplus Stream', `${sim.thermal.surplusMw.toFixed(2)} MW_th`],
+      ['Rated Cap', '400.0 kW_e'],
     ],
   },
 
   dry_coolers: {
-    title: 'N+1 Low-Noise Dry Coolers (Cascade Tier 3)',
-    category: 'Exergy Cascade Tier 3 · Heat Rejection',
+    title: 'N+1 Low-Noise Dry Coolers (Tier 3 Backup)',
+    category: '3-Tier Summer Surplus Cascade · Tier 3',
     description:
-      'Zero-water adiabatic/dry heat rejection bank at the energy centre ensuring server uptime never depends on summer heat demand—saving 157,680–175,200 m³/yr of potable tower water.',
+      'Zero-evaporation dry heat rejection bank handling residual thermal surplus (€0/MWh) after Direct Heat Buyers and the 400 kW_e Micro-ORC are saturated—avoiding 157,680–175,200 m³/yr of potable tower water.',
     specs: [
-      'Zero evaporative water consumption (saves 157,680–175,200 m³/yr)',
-      'N+1 redundancy with remote acoustic shrouding at energy centre',
+      'Zero evaporative water loss (saves 157,680–175,200 m³/yr potable)',
+      'Tier #3 N+1 acoustic-shrouded rejection backup (€0/MWh)',
     ],
     getLiveMetrics: (sim) => [
       ['Heat Rejected', `${sim.thermal.dryCoolerRejectionMw.toFixed(2)} MW_th`],
-      ['Avoided Cooling Water', '157,680–175,200 m³/yr'],
+      ['Avoided Potable Water', `${sim.hydrology.avoidedPotableWaterM3Yr.toLocaleString()} m³/yr`],
+    ],
+  },
+
+  filtration_plant: {
+    title: 'Civic Rainwater & 3-Stage Grade A UPW Plant',
+    category: 'Loop 3 · Hydrological & Purification Hub',
+    description:
+      'Integrated filtration facility pairing the 10,000 m³ baffled concrete rainwater cistern with 3-stage Grade A UPW polishing (UF + MCDI + Mixed-Bed/UV-C/BDD) and EN 1717 Type AA/AB physical air-gap separation.',
+    specs: [
+      '10 ha inert roofs → 55,620 m³/yr (152 m³/day), 6,700 m³ min (44-day reserve)',
+      'Grade A UPW (≤3,265 m³/yr, <5.9% yield) · Grade B toilets · Grade C parks',
+      'EN 1717 Type AA/AB physical air-gap separation from potable mains',
+    ],
+    getLiveMetrics: (sim) => [
+      ['Cistern Volume', `${sim.hydrology.cisternVolumeM3.toFixed(0)} / 10,000 m³ (${(sim.hydrology.cisternSoc * 100).toFixed(0)}%)`],
+      ['Drought Autonomy', `${sim.hydrology.droughtAutonomyDays.toFixed(1)} days`],
+      ['Annual Rain Harvest', `${sim.hydrology.annualRainHarvestM3.toFixed(0)} m³/yr`],
+      ['UPW Coolant Grade', `${sim.hydrology.upwGrade} (≤3,265 m³/yr)`],
     ],
   },
 
   rainwater_cistern: {
-    title: '10,000 m³ Subterranean RC Drought Cistern',
+    title: '10,000 m³ Baffled Concrete Rainwater Cistern',
     category: 'Loop 3 · Hydrological Resilience',
     description:
-      'Reinforced-concrete cistern capturing runoff from 10 ha (100,000 m²) inert roofs (772.5 mm/yr, C_r=0.80, η_f=0.90 → 55,620 m³/yr, 152 m³/d), keeping ≥6,700 m³ (44-day drought reserve).',
+      'Subterranean reinforced-concrete cistern capturing runoff from 10 ha (100,000 m²) of inert PV/slate roofs (Dublin 772.5 mm/yr, C_r=0.80, η_f=0.90 = 55,620 m³/yr), maintaining a 6,700 m³ minimum 44-day drought reserve.',
     specs: [
-      'Capacity: 10,000 m³ (6,700 m³ min across 3,318 m³ swing = 44 d reserve)',
-      'Water grades: Grade A UPW (≤3,265 m³/yr), Grade B toilets/laundry, Grade C parks',
-      'Survey (N=105): 3.87/5.00 recycled water score (72.8% comfortable)',
+      'Capacity: 10,000 m³ (3,318 m³ seasonal swing, 6,700 m³ = 44-day reserve)',
+      'Catchment: 100,000 m² (10 ha) inert roofs → 55,620 m³/yr (152 m³/day)',
+      'Survey (N=105): 3.87/5.00 recycled-water acceptance (72.8% positive)',
     ],
     getLiveMetrics: (sim) => [
       ['Cistern Volume', `${sim.hydrology.cisternVolumeM3.toFixed(0)} / 10,000 m³ (${(sim.hydrology.cisternSoc * 100).toFixed(0)}%)`],
-      ['Drought Reserve', `${sim.hydrology.droughtAutonomyDays.toFixed(1)} days @ 152 m³/d`],
+      ['Drought Autonomy', `${sim.hydrology.droughtAutonomyDays.toFixed(1)} days (Full: ${sim.hydrology.fullTankAutonomyDays.toFixed(1)} d)`],
       ['Annual Rain Harvest', `${sim.hydrology.annualRainHarvestM3.toFixed(0)} m³/yr`],
     ],
   },
 
   ultrapure_train: {
-    title: 'Grade A Semiconductor Ultrapure Water (UPW) Train',
+    title: '3-Stage Semiconductor Grade A Ultrapure Water Train',
     category: 'Loop 3 · Microfluidic Polish',
     description:
-      'Closed-loop Grade A UPW makeup train (≤3,265 m³/yr, <5.9% of harvested yield): dead-end UF + MCDI + mixed-bed DI + UV-C LED + BDD/Ti₄O₇ PFAS oxidation, isolated by EN 1717 physical air-gaps.',
+      'Closed-loop Stage 1 Dead-End UF (<0.1 kWh/m³) → Stage 2 MCDI (0.234 kWh/m³, ~85% chemical cut) → Stage 3 Mixed-Bed DI + UV-C LED quartz reactors + BDD/Ti₄O₇ PFAS oxidation delivering Grade A UPW makeup (≤3,265 m³/yr).',
     specs: [
-      'Grade A = UPW (≤1.0 μS/cm, 1–18.2 MΩ·cm, ≤0.2–1.0 μm, ≤1 ppm SiO₂)',
-      'Grade B = toilets & laundry (no dishwashers) · Grade C = park irrigation',
+      'Grade A UPW: ≤ 1.0 μS/cm · 1–18.2 MΩ·cm · ≤ 0.2–1.0 μm · ≤ 1.0 ppm SiO₂',
+      'UF (<0.1 kWh/m³) + MCDI (0.234 kWh/m³) + UV-C + BDD/Ti₄O₇ PFAS cells',
+      'EN 1717 Type AA/AB physical air-gap backflow protection',
     ],
     getLiveMetrics: (sim) => [
-      ['Primary 75°C Flow', `${sim.thermal.primaryGrossFlowLs.toFixed(1)} L/s (${sim.thermal.primaryGrossFlowLmin.toFixed(0)} L/min)`],
-      ['Secondary 45°C Flow', `${sim.thermal.secondaryGrossFlowLs.toFixed(1)} L/s (${sim.thermal.secondaryGrossFlowLmin.toFixed(0)} L/min)`],
-      ['Annual Grade A Makeup', '≤ 3,265 m³/yr (< 5.9% of yield)'],
+      ['Primary 75°C Loop Flow', `${sim.thermal.primaryGrossFlowLmin.toFixed(1)} L/min (${sim.thermal.primaryGrossFlowLs.toFixed(1)} L/s)`],
+      ['Secondary 45°C Flow', `${sim.thermal.secondaryGrossFlowLmin.toFixed(1)} L/min (${sim.thermal.secondaryGrossFlowLs.toFixed(1)} L/s)`],
+      ['Quality & Grade', `${sim.hydrology.upwGrade} · ≤1.0 μS/cm · 1–18.2 MΩ·cm`],
     ],
   },
 
   rooftop_pv: {
-    title: '12 MW_p Rooftop Solar PV Array (CRU Asset)',
+    title: '12 MW_p Inert Rooftop Solar PV Array (CRU Asset)',
     category: 'Behind-the-Meter Power',
     description:
-      'District-wide rooftop PV fleet generating 10,956 MWh_e/yr behind the meter to reduce grid draw from 88,914 to 77,958 MWh_e/yr.',
+      'District-wide 12.0 MW_p rooftop PV fleet on inert roofs generating 10,956 MWh_e/yr behind the meter to cut net grid import from 88,914 to 77,958 MWh_e/yr.',
     specs: [
-      'Installed capacity: 12.0 MW_p · 10,956 MWh_e/yr',
+      'Installed capacity: 12.0 MW_p · 10,956 MWh_e/yr yield',
       'Part of €15.30M CRU/EirGrid LEU compliance package',
     ],
     getLiveMetrics: (sim) => [
@@ -928,52 +1013,89 @@ export const SUBSYSTEM_INFO = Object.freeze({
     ],
   },
 
-  autonomous_pods: {
-    title: 'Autonomous 6G V2X Transit Pods & HCF Optical Link',
-    category: 'Optical Ring · Mobility Safety',
+  hero_apartment: {
+    title: 'Hero Mid-Rise Passive House Apartment Block',
+    category: 'Residential Building Integration · 5–7 Floors',
     description:
-      'Zero-emission autonomous pods steered via 0.25 km NANF Hollow-Core Fiber + Co-Packaged Optics to the nearest healthy subterranean vault.',
+      'Cutaway Passive House apartment block (15 kWh/m²/yr space heat) with instant Heat Interface Units (70°C supply / 35°C return, ≥60°C tankless DHW), radiant floor loops, purple Grade B rainwater risers, and EN 1717 air-gapped potable kitchen mains.',
     specs: [
-      'Local HCF+CPO E2E RTT: 143.2 μs wireless / 48.2 μs fibre (1.99 mm @ 50 km/h)',
-      'vs Regional Cloud (75 km SMF): 7.64 ms RTT / 90 ms loop = 1.25 m blind',
-      '87.34% local traffic breakout (saves ~455 MWh_e/yr WAN power)',
+      'Instant HIU (70/35°C, ≥60°C DHW, zero tank) · €536/yr bill (vs €1,001 gas)',
+      'Grade B purple risers (toilets/laundry) + EN 1717 potable kitchen separation',
+      'Inert PV roof catchment feeding rainwater downspouts',
     ],
     getLiveMetrics: (sim) => [
-      ['Active V2X E2E RTT', `${sim.optical.activeLocalE2eRttUs.toFixed(1)} μs`],
-      ['Blind Travel @ 50 km/h', `${sim.optical.localBlindTravelMm.toFixed(2)} mm (vs 1.25 m cloud)`],
-      ['WAN Energy Saved', `${sim.optical.wanPowerSavedMWhYr.toFixed(0)} MWh_e/yr`],
+      ['EN 253 Supply / Return', '70.0°C / 35.0°C'],
+      ['District Demand', `${sim.thermal.districtDemandMw.toFixed(2)} MW_th`],
+      ['USCI Home Heat Bill', `€${sim.financial.HOME_BILL_USCI_EUR_YR}/yr (vs €${sim.financial.HOME_BILL_GAS_EUR_YR} gas)`],
+    ],
+  },
+
+  hero_house: {
+    title: 'Hero Passive House Townhouse / Detached Home',
+    category: 'Residential Building Integration · 2–3 Floors',
+    description:
+      'Exposable Passive House dwelling revealing instant HIU, radiant underfloor heating loops, Grade B laundry/WC purple plumbing, EN 1717 potable air-gap, inert PV roof gutters, and Grade C exterior garden irrigation tap.',
+    specs: [
+      'Passive House envelope: 15 kWh/m²/yr space heat + 9.63 kWh/day DHW',
+      'Instant HIU (≥60°C DHW) + radiant UFH + Grade B WC/laundry + Grade C garden tap',
+      'Household bill €536/yr vs €1,001 gas / €1,691 ASHP',
+    ],
+    getLiveMetrics: (sim) => [
+      ['Ambient Temp', `${sim.inputs.ambientTempC.toFixed(1)} °C`],
+      ['District Heat Load', `${sim.thermal.districtDemandMw.toFixed(2)} MW_th`],
+      ['USCI vs ASHP Bill', `€${sim.financial.HOME_BILL_USCI_EUR_YR}/yr vs €${sim.financial.HOME_BILL_ASHP_EUR_YR}/yr`],
+    ],
+  },
+
+  microchip_die: {
+    title: '3D In-Silicon Microfluidic Die Stack (Fig. 3.6)',
+    category: 'Loop 1 · Direct-to-Chip Cooling',
+    description:
+      '880 μm 3D Logic & Memory die stack etched with 50–100 μm branching microchannels and dense micro-pin-fins under a transparent manifold lid, flanked by edge Co-Packaged Optics (CPO) chiplets and backed by a c-BAs substrate + 45°C secondary preheat cold plate.',
+    specs: [
+      'Grade A UPW enters at 50°C → exits at 75–80°C (ΔT = 25 K, 80% primary)',
+      '45°C secondary cold plate captures 20% heat (42°C preheat loop)',
+      'Edge CPO optical transceivers on 3.0 km NANF hollow-core fibre ring',
+    ],
+    getLiveMetrics: (sim) => [
+      ['Primary 75°C Capture', `${sim.thermal.primaryNetHeatMw.toFixed(2)} MW_th (${sim.thermal.primaryGrossFlowLs.toFixed(1)} L/s)`],
+      ['Secondary 45°C Capture', `${sim.thermal.secondaryNetHeatMw.toFixed(2)} MW_th (${sim.thermal.secondaryGrossFlowLs.toFixed(1)} L/s)`],
+      ['Total IT Heat Capture', `${(sim.thermal.heatCaptureEff * 100).toFixed(0)}% (${sim.thermal.capturedHeatMw.toFixed(2)} MW_th)`],
     ],
   },
 
   civic_plaza: {
-    title: 'Public Civic Plaza (Over Vault Footprint)',
+    title: 'Public Civic Plaza (Over Level −4 Vault)',
     category: 'Acoustic & Social Mitigation',
     description:
-      'Car-free public square sited directly above a Level −4 vault (~350 m² footprint), addressing the #1 resident survey concern (noise/vibration, 35.1%, N=105 cleaned).',
+      'Car-free public square sited directly above a Level −4 vault (25 × 16 m = 400 m² footprint), keeping zero vaults under residential buildings and addressing the #1 survey concern (noise/vibration, 35.1%).',
     specs: [
-      'Zero vaults under residential foundations (100-yr EN 1990 concrete)',
-      'Survey (N=105): 3.20/5.00 DC comfort (47.1% pos / 17.3% neut / 35.6% low)',
+      'Zero vaults under residential foundations (5 plazas × 400 m²)',
+      'Survey (N=105): 3.20/5.00 DC comfort (64.4% pos/neutral)',
+      '11-barrier isolation: floating slab on rubber bearings + 1.0 m trench',
     ],
     getLiveMetrics: (sim) => [
       ['Active Vaults Below', `${sim.electrical.activeVaultCount} / 5 online`],
       ['Max Fire-Mist Noise', '< 110 dB (subterranean isolated)'],
-      ['Survey Top Concern Addressed', 'Noise/Vibration (35.1%, N=105)'],
+      ['Survey Top Concern Addressed', 'Noise/Vibration (35.1%)'],
     ],
   },
 
   civic_hub: {
     title: 'Schools, Health Centre & Community Hub (15.0 ha)',
-    category: '2045 Circular District Anchor',
+    category: '2045 Circular District Anchor · 3.0 km HCF Ring',
     description:
-      '4 primary schools, 2 secondary schools, primary health centre, and sports hub served by the 30 km pre-insulated 70/35°C EN 253 network (13.0 W/m loss = 3,421 MWh/yr = 9.1%).',
+      '4 primary schools, 2 secondary schools, primary health centre, and civic hub served by the 30 km EN 253 70/35°C district heating ring and 3.0 km hollow-core fibre network (telehealth, education, smart-grid fault protection, building telemetry).',
     specs: [
-      '15.0 ha civic/education + 14.0 ha retail/offices + 25.0 ha parks',
-      '30 km EN 253 70/35°C steel pipes (13.0 W/m = 9.1% loss; 259 MWh_e/yr pump)',
+      '15.0 ha schools/civic + 9.0 ha commercial + 5.0 ha Energy Centre + 25.0 ha parks',
+      '30 km EN 253 70/35°C ring (13.0 W/m loss = 3,421 MWh/yr = 9.1%)',
+      '3.17 μs local net RTT · 48.2 μs fixed fibre · 87.34% local breakout',
     ],
     getLiveMetrics: (sim) => [
-      ['Network Demand (incl. 0.39 MW loss)', `${sim.thermal.totalNetworkDemandMw.toFixed(2)} MW_th`],
+      ['District Thermal Demand', `${sim.thermal.districtDemandMw.toFixed(2)} MW_th (+0.39 MW loss)`],
       ['EN 253 Pumping Power', `${sim.thermal.ringPumpingKw.toFixed(1)} kW_e`],
-      ['Net Heat Coverage Ratio', `${sim.thermal.annualCoveragePct.toFixed(1)}%`],
+      ['Net Heat Coverage', `${sim.thermal.annualCoveragePct.toFixed(1)}%`],
+      ['SDN Shift Efficiency', `${sim.optical.sdnEfficiencyFactor.toFixed(1)}×`],
     ],
   },
 
@@ -981,17 +1103,85 @@ export const SUBSYSTEM_INFO = Object.freeze({
     title: '7,500-Home Circular Residential District (20,000 Residents)',
     category: '180.0 ha Masterplan · 90.0 ha Residential',
     description:
-      'Mixed-density 2045 urban district (3,095 buildings, 83.3 dph) heated by recovered data-centre waste heat via instantaneous HIUs (≥55°C tap, zero stored DHW).',
+      'Mixed-density 2045 Passive House superblock grid (3,095 buildings, 83.3 dph) heated by recovered data-centre waste heat via the 30 km EN 253 70/35°C district network.',
     specs: [
-      '3,300 mid-rise · 1,200 low-rise · 2,100 townhouses · 900 detached',
-      'Annual demand: 37,612 MWh_th/yr · €536/yr bill vs €1,001 Gas / €1,691 ASHP',
-      'Avoided heating CO₂: 7,230–7,270 t/yr (6.8–7.5 mo embodied payback)',
+      '3,300 mid-rise (55 blks) · 1,200 low-rise (40 blks) · 2,100 townhouses · 900 detached',
+      'Demand: 37,612 MWh_th/yr (41,033 MWh_th/yr w/ loss) · 12.0°C balance',
+      'Avoided heating CO₂: 7,230–7,270 t/yr · 30-yr TCO €520M (vs €826M gas)',
     ],
     getLiveMetrics: (sim) => [
       ['Ambient Temp', `${sim.inputs.ambientTempC.toFixed(1)} °C`],
-      ['Building Heat Demand', `${sim.thermal.districtDemandMw.toFixed(2)} MW_th`],
+      ['Total Heat Demand', `${sim.thermal.districtDemandMw.toFixed(2)} MW_th (${sim.thermal.grossDemandWithLossMw.toFixed(2)} w/ loss)`],
       ['Annualised Demand', `${sim.thermal.annualisedDemandMWh.toFixed(0)} MWh_th/yr`],
-      ['Avoided Heating CO₂', `${sim.financial.avoidedHeatingCo2TonYr.toFixed(0)} tCO₂/yr (7,230–7,270 nom.)`],
+      ['Avoided Heating CO₂', `${sim.financial.avoidedHeatingCo2TonYr.toFixed(0)} tCO₂/yr (7,230–7,270)`],
+    ],
+  },
+
+  /** @deprecated M1 V2 compatibility alias (removed from Final Report baseline) */
+  tces: {
+    title: '[Legacy Draft 3.2] TCES (Removed from Final Report)',
+    category: 'Deprecated Compatibility Alias',
+    description:
+      'Thermochemical Energy Storage (TCES) was removed from the Final Report 3-tier summer surplus cascade in favour of Direct Heat Buyers (€95/MWh), 0.4 MW_e PFAS-free ORC, and N+1 dry coolers.',
+    specs: [
+      'Removed from Final Report baseline (0.00 MW_th active)',
+      'Replaced by Tier 1 Direct 70–75°C Heat Buyers',
+    ],
+    getLiveMetrics: (sim) => [
+      ['Active Charging', `${sim.thermal.tcesChargeMw.toFixed(2)} MW_th (Removed)`],
+      ['Tier 1 Direct Buyers', `${sim.thermal.directHeatBuyersMw.toFixed(2)} MW_th`],
+      ['Total Surplus Available', `${sim.thermal.surplusMw.toFixed(2)} MW_th`],
+    ],
+  },
+
+  /** @deprecated M1 V2 compatibility alias (removed from Final Report baseline) */
+  ti_ptes: {
+    title: '[Legacy Draft 3.2] TI-PTES (Removed from Final Report)',
+    category: 'Deprecated Compatibility Alias',
+    description:
+      'TI-PTES Carnot battery was removed from the Final Report baseline; grid/thermal buffering is provided by the 2,500 m³ thermal store and 8 MW / 32 MWh LFP BESS.',
+    specs: [
+      'Removed from Final Report baseline (0.00 MW_th active)',
+      'Replaced by 2,500 m³ Thermal Store + 8 MW / 32 MWh LFP BESS',
+    ],
+    getLiveMetrics: (sim) => [
+      ['Thermal Input', `${sim.thermal.tiPtesChargeMw.toFixed(2)} MW_th (Removed)`],
+      ['Electric Storage Eq.', `${sim.thermal.tiPtesElectricEqMw.toFixed(2)} MW_e`],
+      ['BESS Status', sim.electrical.bessMode],
+    ],
+  },
+
+  /** @deprecated M1 V2 compatibility alias (removed from Final Report baseline) */
+  mof_chiller: {
+    title: '[Legacy Draft 3.2] MOF Chillers (Removed from Final Report)',
+    category: 'Deprecated Compatibility Alias',
+    description:
+      'Standalone utility MOF chillers were removed from the Final Report baseline; adsorption cooling is served as an external Tier 1 Direct Heat Buyer (€95/MWh).',
+    specs: [
+      'Removed from Final Report baseline (0.00 MW_th active)',
+      'Tier 1 Direct Heat Buyers handle external 70–75°C cooling demand',
+    ],
+    getLiveMetrics: (sim) => [
+      ['Heat Driven Input', `${sim.thermal.mofChillerMw.toFixed(2)} MW_th (Removed)`],
+      ['Tier 1 Direct Buyers', `${sim.thermal.directHeatBuyersMw.toFixed(2)} MW_th`],
+    ],
+  },
+
+  /** @deprecated M1 V2 compatibility alias (removed from Final Report baseline) */
+  autonomous_pods: {
+    title: '[Legacy Draft 3.2] 3.0 km HCF Ring & Civic Optical Services',
+    category: 'Deprecated Compatibility Alias · Optical Ring',
+    description:
+      'Autonomous V2X pods were removed in Final Report §3.8; the 3.0 km NANF Hollow-Core Fibre ring (3.17 μs local net RTT, 48.2 μs fixed fibre E2E, 143.2 μs wireless E2E, 87.34% local breakout) serves telehealth, interactive education, smart-grid fault protection, and real-time building telemetry.',
+    specs: [
+      'Local HCF+CPO: 3.17 μs net RTT · 48.2 μs fixed fibre · 143.2 μs wireless E2E',
+      'vs Regional Cloud (75 km): 3,135 μs net · 6.34 ms fibre · 7.64 ms wireless',
+      '87.34% local breakout · 70.1× SDN shifting vs EN 253 pumping + loss',
+    ],
+    getLiveMetrics: (sim) => [
+      ['Active Wireless E2E RTT', `${sim.optical.activeLocalE2eRttUs.toFixed(1)} μs (3.17 μs net)`],
+      ['Fixed Fibre E2E RTT', `${sim.optical.localFixedFibreE2eUs.toFixed(1)} μs`],
+      ['WAN Energy Saved', `${sim.optical.wanPowerSavedMWhYr.toFixed(0)} MWh_e/yr`],
     ],
   },
 });

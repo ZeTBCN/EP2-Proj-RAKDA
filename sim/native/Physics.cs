@@ -107,8 +107,11 @@ namespace RakdaSim
         public double HeatCaptureEff;
         public double CapturedHeatMw;
         public double AnnualCapturedHeatMWh;
-        public double AnnualGrossCoveragePct;
         public double AnnualCoveragePct;
+        public double AnnualGrossCoveragePct;
+        public double AnnualSurplusMWh;
+        public double PipeLossMw;
+        public double GrossDemandWithLossMw;
         public double PrimaryGrossFlowLmin;
         public double PrimaryGrossFlowLs;
         public double PrimaryNetHeatMw;
@@ -118,33 +121,30 @@ namespace RakdaSim
         public double SecondaryNetHeatMw;
         public double SecondaryNetFlowLmin;
         public double DistrictDemandMw;
-        public double PipeLossMw;
-        public double TotalNetworkDemandMw;
         public double AnnualisedDemandMWh;
         public double NetThermalBalanceMw;
         public double SurplusMw;
         public double DeficitMw;
         public double ThermalStoreSoc;
         public double ThermalStoreEnergyMWh;
-        public double ThermalStoreUsableMWh;
         public double ThermalStoreChargeMw;
         public double ThermalStoreDischargeMw;
-        public double CommercialHeatSalesMw;
-        public double TcesChargeMw;
-        public double TiPtesChargeMw;
-        public double TiPtesElectricEqMw;
+        public double DirectHeatBuyersMw;
         public double OrcThermalInputMw;
         public double OrcOutputKw;
-        public double MofChillerMw;
-        public double MofCoolingMw;
         public double DryCoolerRejectionMw;
         public double HthpThermalOutputMw;
         public double HthpElectricalMw;
         public double HthpCop;
         public bool ScenarioBActive;
-        public double ScenarioBElecMw;
         public double UnmetThermalDeficitMw;
         public double RingPumpingKw;
+        // Legacy V2 compatibility aliases (removed from Final Report baseline -> 0.0)
+        public double TcesChargeMw;
+        public double TiPtesChargeMw;
+        public double TiPtesElectricEqMw;
+        public double MofChillerMw;
+        public double MofCoolingMw;
     }
 
     public sealed class HydrologyTelemetry
@@ -157,8 +157,11 @@ namespace RakdaSim
         public double CisternSoc;
         public double CisternVolumeM3;
         public double CisternCapacityM3;
+        public double MinReserveM3;
         public double DroughtAutonomyDays;
         public double FullTankAutonomyDays;
+        public double UpwMakeupMaxM3Yr;
+        public string UpwGrade;
         public double AvoidedPotableWaterM3Yr;
     }
 
@@ -168,42 +171,71 @@ namespace RakdaSim
         public double SdnEfficiencyFactor;
         public double SdnShiftedMw;
         public double ReroutedFromFaultMw;
+        public double LocalNetRttUs;
         public double InterVaultRttUs;
+        public double LocalFixedFibreE2eUs;
         public double ActiveLocalE2eRttUs;
-        public double LocalBlindTravelMm;
+        public double CloudNetRttUs;
         public double CloudTransportRttMs;
+        public double CloudFixedFibreRttMs;
+        public double LocalBreakoutPct;
+        public double RingSwitchingKw;
+        public double WanPowerSavedMWhYr;
+        // Legacy V2 compatibility aliases
+        public double LocalBlindTravelMm;
         public double CloudControlLoopMs;
         public double CloudBlindTravelM;
-        public double LocalBreakoutPct;
-        public double WanPowerSavedMWhYr;
     }
 
     public sealed class FinancialTelemetry
     {
         public double CapexTotalM;
+        public double CapexTotalExactM;
         public double CapexDistrictM;
+        public double CapexUtilityM;
         public double CapexDcOperatorM;
         public double CapexCruPvBessM;
-        public double ColocationRentEurKwMo;
-        public double ColocationRevenueM;
+        public double CounterfactualCapexM;
+        public double CapexSavingsM;
+        public double RevenueAnnualM;
+        public double OpexAnnualM;
         public double EbitdaAnnualM;
+        public double EbitdaExactM;
         public double EbitdaUtilityM;
-        public double EbitdaDcM;
+        public double EbitdaOperatorM;
+        public double Repex30YrM;
         public double SimplePaybackYr;
         public double IrrPct;
         public double Npv4PctM;
+        public double DiscountedPayback4PctYr;
         public double Npv8PctM;
-        public double UtilityIrrPct;
-        public double UtilityPaybackYr;
-        public double UtilityLcohNetEurMwh;
-        public double TcoUsciM;
-        public double TcoGasM;
-        public double TcoAshpM;
-        public double BillUsciEurYr;
+        public double DiscountedPayback8PctYr;
+        public double StressIrrPct;
+        public double Case1CapexM;
+        public double Case1EbitdaAnnualM;
+        public double Case1LcohNetEurMWh;
+        public double Case1LcohGrossEurMWh;
+        public double Case1Npv4PctM;
+        public double Case1Npv8PctM;
+        public double Case1IrrPct;
+        public double Case1PaybackYr;
+        public double Case1Grant30IrrPct;
+        public double Case1Grant30LcohEurMWh;
+        public double HomeBillUsciEurYr;
+        public double HomeBillGasEurYr;
+        public double HomeBillAshpEurYr;
+        public double SocietalTco30YrM;
+        public double GasTco30YrM;
+        public double AshpTco30YrM;
         public double AvoidedHeatingCo2TonYr;
         public double AvoidedPueCo2TonYr;
         public double AvoidedPueEnergyMWhYr;
         public double TotalAvoidedCo2TonYr;
+        public double ResidualDcGridCo2MinTonYr;
+        public double ResidualDcGridCo2MaxTonYr;
+        public double EmbodiedCemITon;
+        public double EmbodiedGgbsTon;
+        public double EmbodiedLc3Ton;
     }
 
     public sealed class SurveyStats
@@ -211,13 +243,22 @@ namespace RakdaSim
         public int SampleSize;
         public int RawSampleSize;
         public double DcComfortScore;
+        public double DcComfortPosNeutralPct;
         public double DcComfortPosPct;
+        public double DcComfortNeutralPct;
+        public double DcComfortLowPct;
+        public double DcComfortApartments;
+        public double DcComfortStudents;
+        public double DcComfortHouses;
         public double RecycledWaterScore;
         public double RecycledWaterPosPct;
         public double PriorityCheapestBillPct;
         public double PriorityReliabilityPct;
         public double PriorityCombinedPct;
         public double TopConcernNoiseVibrationPct;
+        public double TopConcernFirePct;
+        public double TopConcernWaterPct;
+        public double TopThreeConcernsCombinedPct;
     }
 
     public sealed class SimResult
@@ -271,27 +312,44 @@ namespace RakdaSim
     {
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        // District constants (RAKDA USCI Nov 2026)
+        // District constants — Final Report (RAKDA-USCI.docx, 27 Nov 2026)
         public const double DistrictAreaHa = 180.0;
         public const int DistrictResidents = 20000;
         public const int DistrictHomes = 7500;
+        public const int DistrictHomesUpperCheck = 8000;
         public const int DistrictBuildings = 3095;
         public const double ResidentialHa = 90.0;
         public const double DensityDph = 83.3;
+        public const double GrossDensityResHa = 111.0;
         public const double RoadsHa = 36.0;
         public const double ParksHa = 25.0;
         public const double SchoolsHa = 15.0;
+        public const double SchoolsRequiredHa = 15.54;
         public const double RetailCivicHa = 14.0;
+        public const double CommercialHa = 9.0;
+        public const double EnergyCentreHa = 5.0;
+        public const double ApartmentSharePct = 60.0;
 
         // Data Centre constants
         public const int VaultCount = 5;
         public const double VaultCapacityMw = 2.0;
         public const double TotalItCapacityMw = 10.0;
-        public const double VaultFootprintM2 = 350.0;
-        public const int VaultLifeYr = 100;
+        public const double VaultFootprintM2 = 400.0;
+        public const double VaultWidthM = 25.0;
+        public const double VaultLengthM = 16.0;
+        public const double VaultHeightM = 6.0;
+        public const double VaultTotalFootprintM2 = 2000.0;
+        public const double VaultDepthMinM = 8.0;
+        public const double VaultDepthMaxM = 12.0;
+        public const int RacksPerVault = 8;
+        public const int TotalRacks = 40;
+        public const double RackPowerKw = 250.0;
+        public const double DcBusVoltageV = 800.0;
         public const double HoursPerYear = 8760.0;
         public const double Pue = 1.015;
         public const double CounterfactualPue = 1.56;
+        public const double AnnualGrossMWh = 88914.0;
+        public const double AnnualNetGridMWh = 77958.0;
         public const double PvPeakMw = 12.0;
         public const double PvAnnualMWh = 10956.0;
         public const double BessPowerMw = 8.0;
@@ -299,118 +357,209 @@ namespace RakdaSim
         public const double BufferPerVaultM3 = 43.0;
         public const double BufferTotalM3 = 215.0;
         public const double BufferDtK = 10.0;
+        public const double BufferCarryMin = 15.0;
         public const double WaterMistDbMax = 110.0;
         public static readonly double[] VaultZoneWeights = new double[] { 0.24, 0.22, 0.20, 0.18, 0.16 };
 
-        // Thermal & EN 253 Network constants
+        // Thermal constants (EN 253 70/35°C)
         public const double PrimaryTempC = 75.0;
+        public const double PrimaryInletC = 50.0;
         public const double PrimaryDtK = 25.0;
         public const double PrimaryGrossShare = 0.80;
         public const double PrimaryNominalGrossLs = 76.5;
-        public const double PrimaryNominalGrossLmin = 76.5 * 60.0;
+        public const double PrimaryNominalGrossLmin = 4590.0;
         public const double SecondaryTempC = 45.0;
+        public const double SecondaryPreheatC = 42.0;
         public const double SecondaryDtK = 15.0;
         public const double SecondaryGrossShare = 0.20;
         public const double SecondaryNominalGrossLs = 32.0;
-        public const double SecondaryNominalGrossLmin = 32.0 * 60.0;
-        public const double AnnualDistrictDemandMWh = 37612.0;
-        public const double AnnualDhwMWh = 26362.0;
-        public const double AnnualShMWh = 11250.0;
-        public const double DesignDayTempC = -3.0;
-        public const double ColdSnapPeakMw = 9.52;
-        public const double SummerDhwBaselineMw = 3.01;
-        public const double MeanTempC = 10.0;
-        public const double MeanDemandMw = AnnualDistrictDemandMWh / HoursPerYear;
-        public static readonly double SpaceHeatSlopeMwPerK = (ColdSnapPeakMw - MeanDemandMw) / (MeanTempC - DesignDayTempC);
-        public static readonly double BalanceTempC = MeanTempC + (MeanDemandMw - SummerDhwBaselineMw) / SpaceHeatSlopeMwPerK;
-        public const double ThermalStoreM3 = 2500.0;
-        public const double ThermalStoreDtK = 35.0;
-        public const double ThermalStoreMWh = 101.6;
-        public const double ThermalStoreUsableMWh = 91.4;
-        public const double HthpMaxMwTh = 8.0;
-        public const double HthpCopMin = 4.0;
-        public const double HthpCopMax = 6.0;
-        public const double ScenarioBExtraHthpMw = 8.5;
+        public const double SecondaryNominalGrossLmin = 1920.0;
+        public const double NetworkSupplyTempC = 70.0;
+        public const double NetworkReturnTempC = 35.0;
+        public const double GroundTempC = 10.0;
+        public const double PipeRMkW = 6.53;
         public const double RingLengthKm = 30.0;
         public const double RingLossWPerM = 13.0;
-        public const double RingLossMWhYr = 3421.0;
         public const double RingLossMw = 0.39;
+        public const double RingLossMWhYr = 3421.0;
+        public const double RingLossPct = 9.1;
         public const double PrimaryPumpingKw = 21.9;
-        public const double PumpingAnnualMWhYr = 259.0;
-        public const double OrcMaxKwE = 420.0;
+        public const double PrimaryPumpingMWhYr = 191.0;
+        public const double NetworkPumpingMWhYr = 68.0;
+        public const double TotalPumpingMWhYr = 259.0;
+        public const double TotalPumpingAvgKw = 29.6;
+        public const double AnnualSpaceHeatMWh = 11250.0;
+        public const double AnnualDhwMWh = 26362.0;
+        public const double AnnualDistrictDemandMWh = 37612.0;
+        public const double AnnualDistrictDemandExactMWh = 37612.0;
+        public const double AnnualNeedWithLossMWh = 41033.0;
+        public const double Annual8000HomesDemandMWh = 40120.0;
+        public const double DesignDayTempC = -3.0;
+        public const double ColdSnapPeakMw = 9.52;
+        public const double ColdSnapPeakWithLossMw = 9.91;
+        public const double DhwBaseloadMw = 3.01;
+        public const double SummerDhwBaselineMw = 3.01;
+        public const double WinterAvgDemandMw = 5.61;
+        public const double BalanceTempC = 12.0;
+        public const double Hdd12 = 1213.0;
+        public static readonly double SpaceHeatSlopeMwPerK = (9.52 - 3.01) / (12.0 - (-3.0));
+        public const double BreakevenUtilPct = 47.8;
+        public const double BreakevenUtil80Pct = 58.6;
+        public const double ThermalStoreM3 = 2500.0;
+        public const double ThermalStoreDtK = 35.0;
+        public const double ThermalStoreGrossMWh = 101.6;
+        public const double ThermalStoreMWh = 91.4;
+        public const double ThermalStoreCarryH = 15.0;
+        public const double PeakResilienceH = 48.0;
+        public const double HthpMaxMwTh = 8.0;
+        public const double HthpBackupCop = 2.5;
+        public const double HthpScenarioBMwTh = 8.5;
+        public const double HthpCopMin = 4.0;
+        public const double HthpCopMax = 6.0;
+        public const double HthpCopCarnot = 9.95;
+        public const double HthpScenarioBLcohAddEurMWh = 33.0;
         public const double SummerSurplusMWhTh = 44816.0;
+        public const double SummerSurplus75CMWhTh = 35852.0;
+        public const double DirectHeatPriceEurMWh = 95.0;
+        public const double OrcMaxKwE = 400.0;
+        public const double OrcEtaCarnotPct = 17.2;
+        public const double OrcEffMin = 0.072;
+        public const double OrcEffMax = 0.083;
+        public const double OrcEffNominal = 0.078;
+        public const double OrcOutputMinMWhYr = 2595.0;
+        public const double OrcOutputMaxMWhYr = 2966.0;
+        public const double OrcValueEurMWh = 10.0;
+        // Removed Draft 3.2 legacy constants kept at 0.0 for compile safety
+        public const double TcesCapacityMWhTh = 0.0;
+        public const double TiPtesPowerMwE = 0.0;
+        public const double TiPtesEnergyMWhE = 0.0;
 
         // Hydrology constants
         public const double DublinRainfallMmYr = 772.5;
         public const double RunoffCoeff = 0.80;
         public const double FiltrationEff = 0.90;
         public const double CatchmentM2 = 100000.0;
+        public const double AnnualRainYieldM3 = 55620.0;
+        public const double DailyRainYieldM3 = 152.0;
         public const double CisternCapacityM3 = 10000.0;
-        public const double CisternMinStorageM3 = 6700.0;
-        public const double DailyWaterDemandM3 = 152.0;
-        public const int DroughtReserveDays = 44;
+        public const double SeasonalSwingM3 = 3318.0;
+        public const double CisternMinReserveM3 = 6700.0;
+        public const double DroughtReserveDays = 44.0;
+        public const double DailyWaterDemandM3 = 6700.0 / 44.0;
         public const double UpwMakeupMaxM3Yr = 3265.0;
         public const double AvoidedPotableMinM3Yr = 157680.0;
         public const double AvoidedPotableMaxM3Yr = 175200.0;
         public const double AvoidedPotableWaterM3Yr = 166440.0;
+        public const double UfKwhM3Max = 0.1;
+        public const double McdiKwhM3 = 0.234;
         public const double UltrapureConductivityMaxUsCm = 1.0;
+        public const string WaterGradeUpw = "Grade A";
+        public const string WaterGradeDomestic = "Grade B";
+        public const string WaterGradeIrrigation = "Grade C";
 
         // Optical constants
         public const double OpticalRingKm = 3.0;
         public const double InterVaultHopKm = 1.0;
         public const double InterVaultRttUs = 8.16;
         public const double InterVaultJitterUs = 1.2;
-        public const double VaultToPodKm = 0.25;
-        public const double VaultToPodNetRttUs = 3.17;
+        public const double VaultAccessKm = 0.25;
+        public const double LocalNetRttUs = 3.17;
+        public const double FixedFibreE2eUs = 48.2;
         public const double LocalE2eRttUs = 143.2;
         public const double LocalE2eJitterUs = 2.5;
         public const double CloudDistanceKm = 75.0;
+        public const double CloudNetRttUs = 3135.0;
         public const double CloudTransportRttMs = 7.64;
-        public const double CloudControlLoopMs = 90.0;
-        public const double PodSpeedKmh = 50.0;
+        public const double CloudFixedFibreMs = 6.34;
         public const double LocalBreakoutPct = 87.34;
+        public const double TrafficTotalTbps = 20.0;
+        public const double TrafficLocalTbps = 17.47;
+        public const double SwitchingPowerKw = 0.87;
+        public const double SwitchingAnnualMWh = 7.7;
         public const double WanPowerSavedMWhYr = 455.0;
         public const double SdnEfficiencyFactor = 70.1;
+        public const double PinnedItPct = 15.0;
+        public const double FlexibleItPct = 85.0;
+        // Legacy V2 compatibility constants
+        public const double VaultToPodNetRttUs = 3.17;
+        public const double CloudControlLoopMs = 90.0;
+        public const double PodSpeedKmh = 50.0;
 
-        // Financial & Carbon constants (RAKDA USCI Nov 2026)
-        public const double CapexTotalM = 136.66;
+        // Financial & Carbon constants
+        public const double CapexTotalM = 136.7;
+        public const double CapexTotalExactM = 136.66;
         public const double CapexDistrictM = 57.31;
+        public const double CapexUtilityM = 57.31;
         public const double CapexDcOperatorM = 79.35;
         public const double CapexCruPvBessM = 15.30;
-        public const double ColocationRentEurKwMo = 145.0;
-        public const double ColocationRevenueM = 17.40;
-        public const double EbitdaAnnualM = 19.60;
+        public const double CounterfactualCapexM = 215.59;
+        public const double CapexSavingsM = 78.93;
+        public const double RevenueAnnualM = 21.77;
+        public const double OpexAnnualM = 2.16;
+        public const double EbitdaAnnualM = 19.6;
+        public const double EbitdaExactM = 19.61;
         public const double EbitdaUtilityM = 3.64;
-        public const double EbitdaDcM = 15.97;
+        public const double EbitdaOperatorM = 15.97;
+        public const double Repex30YrM = 25.70;
         public const double SimplePaybackYr = 7.0;
         public const double IrrPct = 13.7;
         public const double Npv4PctM = 189.0;
+        public const double DiscountedPayback4PctYr = 7.2;
         public const double Npv8PctM = 77.0;
-        public const double UtilityIrrPct = 4.2;
-        public const double UtilityPaybackYr = 15.8;
-        public const double UtilityLcohNetEurMwh = 93.0;
-        public const double TcoUsciM = 520.0;
-        public const double TcoGasM = 826.0;
-        public const double TcoAshpM = 936.0;
-        public const double BillUsciEurYr = 536.0;
+        public const double DiscountedPayback8PctYr = 8.9;
+        public const double StressIrrPct = 4.3;
+        public const double Case1CapexM = 57.31;
+        public const double Case1EbitdaAnnualM = 3.64;
+        public const double Case1LcohNetEurMWh = 93.2;
+        public const double Case1LcohGrossEurMWh = 114.5;
+        public const double Case1Npv4PctM = 1.14;
+        public const double Case1Npv8PctM = -18.69;
+        public const double Case1IrrPct = 4.2;
+        public const double Case1PaybackYr = 15.8;
+        public const double Case1Grant30IrrPct = 7.5;
+        public const double Case1Grant30LcohEurMWh = 68.0;
+        public const double HomeBillUsciEurYr = 536.0;
+        public const double HomeBillGasEurYr = 1001.0;
+        public const double HomeBillAshpEurYr = 1691.0;
+        public const double SocietalTco30YrM = 520.0;
+        public const double GasTco30YrM = 826.0;
+        public const double AshpTco30YrM = 936.0;
+        public const double AvoidedHeatingCo2MinTonYr = 7230.0;
+        public const double AvoidedHeatingCo2MaxTonYr = 7270.0;
         public const double AvoidedHeatingCo2TonYr = 7250.0;
+        public const double AvoidedPueCo2MinTonYr = 7780.0;
+        public const double AvoidedPueCo2MaxTonYr = 14700.0;
         public const double AvoidedPueCo2TonYr = 11240.0;
         public const double AvoidedPueEnergyMWhYr = 47742.0;
         public const double TotalAvoidedCo2TonYr = 18490.0;
+        public const double ResidualDcGridCo2MinTonYr = 12707.0;
+        public const double ResidualDcGridCo2MaxTonYr = 24011.0;
+        public const double EmbodiedCemITon = 4628.0;
+        public const double EmbodiedGgbsTon = 4178.0;
+        public const double EmbodiedLc3Ton = 3908.0;
 
-        // Survey constants (N = 105 cleaned / 109 raw)
+        // Survey constants (N=105 cleaned, 109 raw)
         public static readonly SurveyStats SurveyData = new SurveyStats
         {
             SampleSize = 105,
             RawSampleSize = 109,
             DcComfortScore = 3.20,
+            DcComfortPosNeutralPct = 64.4,
             DcComfortPosPct = 47.1,
+            DcComfortNeutralPct = 17.3,
+            DcComfortLowPct = 35.6,
+            DcComfortApartments = 3.92,
+            DcComfortStudents = 3.80,
+            DcComfortHouses = 2.87,
             RecycledWaterScore = 3.87,
             RecycledWaterPosPct = 72.8,
             PriorityCheapestBillPct = 42.6,
             PriorityReliabilityPct = 33.0,
             PriorityCombinedPct = 75.6,
-            TopConcernNoiseVibrationPct = 35.1
+            TopConcernNoiseVibrationPct = 35.1,
+            TopConcernFirePct = 26.6,
+            TopConcernWaterPct = 26.6,
+            TopThreeConcernsCombinedPct = 88.3
         };
 
         public static readonly ScenarioPreset[] ScenarioList;
@@ -442,7 +591,7 @@ namespace RakdaSim
                     Label = "Nominal 2045 Design",
                     ShortLabel = "Nominal 2045",
                     Badge = "100% IT · 10°C",
-                    Description = "Full 10.0 MW IT load at 98% capture, Dublin mean 10°C ambient: 228% gross / 209% net coverage across 70/35°C EN 253 network (u_BE = 47.8%).",
+                    Description = "Full 10.0 MW IT load at 98% capture (85,848 MWh_th/yr), Dublin mean 10°C ambient, 209.2% net (228.2% gross) heat coverage over 30 km EN 253 70/35°C ring.",
                     Params = new SimState
                     {
                         ScenarioId = "nominal",
@@ -461,10 +610,10 @@ namespace RakdaSim
                 new ScenarioPreset
                 {
                     Id = "winter_cold_snap",
-                    Label = "Winter Design Day (−3°C)",
-                    ShortLabel = "Design Day −3°C",
+                    Label = "Winter Cold Snap (−3°C)",
+                    ShortLabel = "Cold Snap −3°C",
                     Badge = "100% IT · −3°C",
-                    Description = "Peak −3°C design-day demand (9.52 MW_th + 0.39 MW_th EN 253 loss = 9.91 MW_th) vs 9.80 MW_th captured (−0.11 MW_th gap covered by 2,500 m³ store).",
+                    Description = "Design-day −3°C peak demand (9.52 MW_th + 0.39 MW_th EN 253 pipe loss = 9.91 MW_th) met by 9.80 MW_th waste heat + 0.11 MW_th diurnal store trim.",
                     Params = new SimState
                     {
                         ScenarioId = "winter_cold_snap",
@@ -483,15 +632,15 @@ namespace RakdaSim
                 new ScenarioPreset
                 {
                     Id = "winter_stress_60",
-                    Label = "Cautious Winter (−3°C)",
-                    ShortLabel = "Cautious −3°C",
-                    Badge = "u=0.70 · HTHP On",
-                    Description = "Cautious winter −3°C (u=0.70, f_cap=0.80 → 5.60 MW_th vs 9.91 MW_th peak): 4.31 MW_th gap met by 2,500 m³ store (91.4 MWh usable) + 8.0 MW_th HTHP (48 h).",
+                    Label = "Cold Snap + 60% Stress",
+                    ShortLabel = "60% Stress −3°C",
+                    Badge = "60% IT · HTHP On",
+                    Description = "Severe winter −3°C with DC throttled to 60% (5.88 MW_th vs 9.91 MW_th incl. pipe loss). 2,500 m³ store + 8.0 MW_th HTHP cover −4.03 MW_th deficit.",
                     Params = new SimState
                     {
                         ScenarioId = "winter_stress_60",
-                        Utilization = 0.70,
-                        HeatCaptureEff = 0.80,
+                        Utilization = 0.60,
+                        HeatCaptureEff = 0.98,
                         AmbientTempC = -3.0,
                         RainfallMultiplier = 1.1,
                         CisternSoc = 0.88,
@@ -508,7 +657,7 @@ namespace RakdaSim
                     Label = "Vault 3 Fault + SDN Reroute",
                     ShortLabel = "Vault 3 Fault",
                     Badge = "V3 Fault · SDN",
-                    Description = "Vault 3 offline. Optical NANF HCF ring reroutes V2X traffic (143.2 μs) and SDN shifts 8.0 MW IT load across healthy vaults (70.1× vs EN 253 pumping).",
+                    Description = "Vault 3 offline. 3.0 km hollow-core optical ring sustains 87.34% local breakout and SDN shifts 8.0 MW IT load across healthy vaults (70.1× vs EN 253 pumping + loss).",
                     Params = new SimState
                     {
                         ScenarioId = "vault_fault_sdn",
@@ -527,10 +676,10 @@ namespace RakdaSim
                 new ScenarioPreset
                 {
                     Id = "summer_exergy",
-                    Label = "Summer Surplus Cascade",
+                    Label = "Summer 3-Tier Surplus Cascade",
                     ShortLabel = "Summer Cascade",
-                    Badge = "24°C · 0.4 MW ORC",
-                    Description = "Steady DHW baseload (3.01 MW_th + 0.39 MW_th loss) leaves 6.40 MW_th surplus routed to 75°C commercial sales, ~0.4 MW_e Micro-ORC (7.2–8.3% eff.), and dry coolers.",
+                    Badge = "24°C · Buyers + ORC",
+                    Description = "Summer DHW baseload (3.01 MW_th + 0.39 MW_th pipe loss = 3.40 MW_th) leaves 6.40 MW_th surplus routed to Direct Heat Buyers (€95/MWh), 0.4 MW_e PFAS-free ORC (7.2–8.3%), and N+1 dry coolers.",
                     Params = new SimState
                     {
                         ScenarioId = "summer_exergy",
@@ -552,7 +701,7 @@ namespace RakdaSim
                     Label = "Dublin 44-Day Drought",
                     ShortLabel = "Dublin Drought",
                     Badge = "0× Rain · 6,700 m³",
-                    Description = "Zero rainfall input; 10,000 m³ RC drought cistern (6,700 m³ min storage = 44-day reserve at 152 m³/d) & sealed Grade A UPW loop avoid 157.7–175.2k m³/yr.",
+                    Description = "Zero rainfall input; closed-loop microfluidic cooling & 10,000 m³ cistern (6,700 m³ minimum reserve) sustain 44-day drought autonomy.",
                     Params = new SimState
                     {
                         ScenarioId = "dublin_drought",
@@ -571,16 +720,16 @@ namespace RakdaSim
                 new ScenarioPreset
                 {
                     Id = "conservative_stress",
-                    Label = "Cautious (u=0.70, f=0.80)",
-                    ShortLabel = "Cautious Base",
+                    Label = "Conservative (u=0.70, f=0.80)",
+                    ShortLabel = "Conservative",
                     Badge = "u=0.70 · f=0.80",
-                    Description = "Cautious annual case: 70% IT load and 80% capture yield 49,056 MWh_th/yr (130% gross / 120% net of 37,612 MWh/yr + 3,421 MWh loss; u_BE = 58.6%).",
+                    Description = "Conservative −3°C stress margin: 70% IT load and 80% capture yield 49,056 MWh_th/yr (119.6% net of 41,033 MWh_th/yr; −4.31 MW_th peak gap covered by store + HTHP).",
                     Params = new SimState
                     {
                         ScenarioId = "conservative_stress",
                         Utilization = 0.70,
                         HeatCaptureEff = 0.80,
-                        AmbientTempC = 10.0,
+                        AmbientTempC = -3.0,
                         RainfallMultiplier = 0.85,
                         CisternSoc = 0.78,
                         ThermalStoreSoc = 0.65,
@@ -625,12 +774,12 @@ namespace RakdaSim
         {
             double t = IsFinite(ambientTempC) ? ambientTempC : 10.0;
             double heatingDeltaK = Math.Max(0.0, BalanceTempC - t);
-            return SummerDhwBaselineMw + heatingDeltaK * SpaceHeatSlopeMwPerK;
+            return DhwBaseloadMw + heatingDeltaK * SpaceHeatSlopeMwPerK;
         }
 
         public static double ComputeHthpCop(double ambientTempC)
         {
-            double t = Clamp(IsFinite(ambientTempC) ? ambientTempC : 10.0, -5.0, 25.0);
+            double t = Clamp(IsFinite(ambientTempC) ? ambientTempC : 10.0, -3.0, 25.0);
             double ratio = (t + 3.0) / 28.0;
             return Clamp(HthpCopMin + ratio * (HthpCopMax - HthpCopMin), HthpCopMin, HthpCopMax);
         }
@@ -821,44 +970,38 @@ namespace RakdaSim
                 bessMode = "Discharging (Peak Shave)";
             }
 
-            // 3. Thermal & EN 253 Network Hydraulic Flows
+            // 3. Thermal & Hydraulic Flows (EN 253 70/35°C Network)
             double capturedHeatMw = totalItMw * s.HeatCaptureEff;
             double annualCapturedHeatMWh = capturedHeatMw * HoursPerYear;
+            double annualCoveragePct = (annualCapturedHeatMWh / AnnualNeedWithLossMWh) * 100.0;
             double annualGrossCoveragePct = (annualCapturedHeatMWh / AnnualDistrictDemandMWh) * 100.0;
-            double annualNetDemandMWh = AnnualDistrictDemandMWh + RingLossMWhYr;
-            double annualCoveragePct = (annualCapturedHeatMWh / annualNetDemandMWh) * 100.0;
+            double annualSurplusMWh = Math.Max(0.0, annualCapturedHeatMWh - AnnualNeedWithLossMWh);
 
-            double primaryGrossFlowLs = PrimaryNominalGrossLs * loadRatio;
-            double primaryGrossFlowLmin = primaryGrossFlowLs * 60.0;
+            double primaryGrossFlowLmin = PrimaryNominalGrossLmin * loadRatio;
+            double primaryGrossFlowLs = primaryGrossFlowLmin / 60.0;
             double primaryNetHeatMw = capturedHeatMw * PrimaryGrossShare;
             double primaryNetFlowLmin = primaryGrossFlowLmin * s.HeatCaptureEff;
 
-            double secondaryGrossFlowLs = SecondaryNominalGrossLs * loadRatio;
-            double secondaryGrossFlowLmin = secondaryGrossFlowLs * 60.0;
+            double secondaryGrossFlowLmin = SecondaryNominalGrossLmin * loadRatio;
+            double secondaryGrossFlowLs = secondaryGrossFlowLmin / 60.0;
             double secondaryNetHeatMw = capturedHeatMw * SecondaryGrossShare;
             double secondaryNetFlowLmin = secondaryGrossFlowLmin * s.HeatCaptureEff;
 
-            double districtDemandMw = ComputeDistrictDemandMw(s.AmbientTempC);
             double pipeLossMw = RingLossMw;
-            double totalNetworkDemandMw = districtDemandMw + pipeLossMw;
+            double districtDemandMw = ComputeDistrictDemandMw(s.AmbientTempC);
+            double grossDemandWithLossMw = districtDemandMw + pipeLossMw;
             double annualisedDemandMWh = districtDemandMw * HoursPerYear;
-            double netThermalBalanceMw = capturedHeatMw - totalNetworkDemandMw;
-            double basePumpingKw = PumpingAnnualMWhYr * 1000.0 / HoursPerYear;
-            double ringPumpingKw = basePumpingKw * loadRatio * (s.SdnEnabled ? 1.0 : 1.45);
+            double netThermalBalanceMw = capturedHeatMw - grossDemandWithLossMw;
+            double ringPumpingKw = TotalPumpingAvgKw * loadRatio * (s.SdnEnabled ? 1.0 : 1.45);
 
-            // 4. Canonical 3-Tier Surplus Cascade vs Cold-Snap / Scenario B Deficit Coverage
+            // 4. 3-Tier Summer Surplus Cascade vs Cold-Snap Deficit Coverage
             double surplusMw = 0.0;
             double deficitMw = 0.0;
             double thermalStoreChargeMw = 0.0;
             double thermalStoreDischargeMw = 0.0;
-            double commercialHeatSalesMw = 0.0;
-            double tcesChargeMw = 0.0;
-            double tiPtesChargeMw = 0.0;
-            double tiPtesElectricEqMw = 0.0;
+            double directHeatBuyersMw = 0.0;
             double orcThermalInputMw = 0.0;
             double orcOutputKw = 0.0;
-            double mofChillerMw = 0.0;
-            double mofCoolingMw = 0.0;
             double dryCoolerRejectionMw = 0.0;
             double hthpThermalOutputMw = 0.0;
             double hthpElectricalMw = 0.0;
@@ -868,36 +1011,30 @@ namespace RakdaSim
             if (netThermalBalanceMw >= 0.0)
             {
                 surplusMw = netThermalBalanceMw;
-                thermalStoreChargeMw = s.ThermalStoreSoc < 0.95 ? Math.Min(surplusMw, 0.80) : 0.0;
+                thermalStoreChargeMw = s.ThermalStoreSoc < 0.95 ? Math.Min(surplusMw, 1.0) : 0.0;
                 double rem1 = surplusMw - thermalStoreChargeMw;
-                commercialHeatSalesMw = Math.Min(rem1 * 0.25, 1.40);
-                double rem2 = rem1 - commercialHeatSalesMw;
-                orcThermalInputMw = Math.Min(rem2 * 0.80, 5.10);
-                orcOutputKw = Math.Min(OrcMaxKwE, orcThermalInputMw * 1000.0 * 0.078);
+                directHeatBuyersMw = Math.Min(rem1 * 0.25, 1.25);
+                double rem2 = rem1 - directHeatBuyersMw;
+                double orcMaxThermalMw = OrcMaxKwE / (1000.0 * OrcEffNominal);
+                orcThermalInputMw = Math.Min(rem2, orcMaxThermalMw);
+                orcOutputKw = Math.Min(OrcMaxKwE, orcThermalInputMw * 1000.0 * OrcEffNominal);
                 dryCoolerRejectionMw = Math.Max(0.0, rem2 - orcThermalInputMw);
             }
             else
             {
                 deficitMw = -netThermalBalanceMw;
-                thermalStoreDischargeMw = s.ThermalStoreSoc > 0.05 ? Math.Min(deficitMw, 4.0) : 0.0;
+                thermalStoreDischargeMw = s.ThermalStoreSoc > 0.05 ? Math.Min(deficitMw * 0.45, 4.0) : 0.0;
                 hthpThermalOutputMw = Math.Min(HthpMaxMwTh, Math.Max(0.0, deficitMw - thermalStoreDischargeMw));
                 hthpElectricalMw = hthpThermalOutputMw / hthpCop;
                 unmetThermalDeficitMw = Math.Max(0.0, deficitMw - thermalStoreDischargeMw - hthpThermalOutputMw);
             }
 
-            double scenarioBElecMw = 0.0;
-            if (s.HthpScenarioB && capturedHeatMw > 0.0)
-            {
-                double boostHeatMw = Math.Min(ScenarioBExtraHthpMw, totalNetworkDemandMw);
-                scenarioBElecMw = boostHeatMw / hthpCop;
-            }
-
             double netGridDrawMw = Math.Max(
                 0.0,
-                grossFacilityMw + hthpElectricalMw + scenarioBElecMw + ringPumpingKw / 1000.0 - pvOutputMw - orcOutputKw / 1000.0 - bessDischargeMw + bessChargeMw
+                grossFacilityMw + hthpElectricalMw + ringPumpingKw / 1000.0 - pvOutputMw - orcOutputKw / 1000.0 - bessDischargeMw + bessChargeMw
             );
 
-            // 5. Hydrological Loop
+            // 5. Hydrological Loop (10 ha inert roofs, 10,000 m³ cistern, 44-day reserve)
             double annualHarvestPer100kM3 =
                 DublinRainfallMmYr * s.RainfallMultiplier * 0.001 * 100000.0 * RunoffCoeff * FiltrationEff;
             double annualRainHarvestM3 =
@@ -907,7 +1044,7 @@ namespace RakdaSim
             double droughtAutonomyDays = cisternVolumeM3 / DailyWaterDemandM3;
             double fullTankAutonomyDays = CisternCapacityM3 / DailyWaterDemandM3;
 
-            // 6. Optical Ring & Autonomous Pod Safety
+            // 6. Optical Ring & SDN Telemetry
             double activeLocalE2eRttUs =
                 alloc.FaultedVaultCount > 0
                     ? LocalE2eRttUs + InterVaultRttUs * alloc.FaultedVaultCount
@@ -918,10 +1055,12 @@ namespace RakdaSim
             double wanPowerSavedMWhYr = WanPowerSavedMWhYr * loadRatio;
 
             // 7. Carbon & Financials
-            double heatShare = Math.Min(1.0, annualCapturedHeatMWh / annualNetDemandMWh);
-            double avoidedHeatingCo2TonYr = AvoidedHeatingCo2TonYr * heatShare;
+            double avoidedHeatingCo2TonYr =
+                AvoidedHeatingCo2TonYr * Math.Min(1.0, annualCapturedHeatMWh / AnnualNeedWithLossMWh);
             double avoidedPueCo2TonYr = AvoidedPueCo2TonYr * loadRatio;
             double totalAvoidedCo2TonYr = avoidedHeatingCo2TonYr + avoidedPueCo2TonYr;
+            double residualDcCo2MinTonYr = ResidualDcGridCo2MinTonYr * loadRatio;
+            double residualDcCo2MaxTonYr = ResidualDcGridCo2MaxTonYr * loadRatio;
 
             return new SimResult
             {
@@ -949,8 +1088,11 @@ namespace RakdaSim
                     HeatCaptureEff = s.HeatCaptureEff,
                     CapturedHeatMw = capturedHeatMw,
                     AnnualCapturedHeatMWh = annualCapturedHeatMWh,
-                    AnnualGrossCoveragePct = annualGrossCoveragePct,
                     AnnualCoveragePct = annualCoveragePct,
+                    AnnualGrossCoveragePct = annualGrossCoveragePct,
+                    AnnualSurplusMWh = annualSurplusMWh,
+                    PipeLossMw = pipeLossMw,
+                    GrossDemandWithLossMw = grossDemandWithLossMw,
                     PrimaryGrossFlowLmin = primaryGrossFlowLmin,
                     PrimaryGrossFlowLs = primaryGrossFlowLs,
                     PrimaryNetHeatMw = primaryNetHeatMw,
@@ -960,33 +1102,29 @@ namespace RakdaSim
                     SecondaryNetHeatMw = secondaryNetHeatMw,
                     SecondaryNetFlowLmin = secondaryNetFlowLmin,
                     DistrictDemandMw = districtDemandMw,
-                    PipeLossMw = pipeLossMw,
-                    TotalNetworkDemandMw = totalNetworkDemandMw,
                     AnnualisedDemandMWh = annualisedDemandMWh,
                     NetThermalBalanceMw = netThermalBalanceMw,
                     SurplusMw = surplusMw,
                     DeficitMw = deficitMw,
                     ThermalStoreSoc = s.ThermalStoreSoc,
                     ThermalStoreEnergyMWh = ThermalStoreMWh * s.ThermalStoreSoc,
-                    ThermalStoreUsableMWh = ThermalStoreUsableMWh * s.ThermalStoreSoc,
                     ThermalStoreChargeMw = thermalStoreChargeMw,
                     ThermalStoreDischargeMw = thermalStoreDischargeMw,
-                    CommercialHeatSalesMw = commercialHeatSalesMw,
-                    TcesChargeMw = tcesChargeMw,
-                    TiPtesChargeMw = tiPtesChargeMw,
-                    TiPtesElectricEqMw = tiPtesElectricEqMw,
+                    DirectHeatBuyersMw = directHeatBuyersMw,
                     OrcThermalInputMw = orcThermalInputMw,
                     OrcOutputKw = orcOutputKw,
-                    MofChillerMw = mofChillerMw,
-                    MofCoolingMw = mofCoolingMw,
                     DryCoolerRejectionMw = dryCoolerRejectionMw,
                     HthpThermalOutputMw = hthpThermalOutputMw,
                     HthpElectricalMw = hthpElectricalMw,
                     HthpCop = hthpCop,
                     ScenarioBActive = s.HthpScenarioB,
-                    ScenarioBElecMw = scenarioBElecMw,
                     UnmetThermalDeficitMw = unmetThermalDeficitMw,
-                    RingPumpingKw = ringPumpingKw
+                    RingPumpingKw = ringPumpingKw,
+                    TcesChargeMw = 0.0,
+                    TiPtesChargeMw = 0.0,
+                    TiPtesElectricEqMw = 0.0,
+                    MofChillerMw = 0.0,
+                    MofCoolingMw = 0.0
                 },
                 Hydrology = new HydrologyTelemetry
                 {
@@ -998,8 +1136,11 @@ namespace RakdaSim
                     CisternSoc = s.CisternSoc,
                     CisternVolumeM3 = cisternVolumeM3,
                     CisternCapacityM3 = CisternCapacityM3,
+                    MinReserveM3 = CisternMinReserveM3,
                     DroughtAutonomyDays = droughtAutonomyDays,
                     FullTankAutonomyDays = fullTankAutonomyDays,
+                    UpwMakeupMaxM3Yr = UpwMakeupMaxM3Yr,
+                    UpwGrade = WaterGradeUpw,
                     AvoidedPotableWaterM3Yr = AvoidedPotableWaterM3Yr
                 },
                 Optical = new OpticalTelemetry
@@ -1008,41 +1149,69 @@ namespace RakdaSim
                     SdnEfficiencyFactor = SdnEfficiencyFactor,
                     SdnShiftedMw = alloc.SdnShiftedMw,
                     ReroutedFromFaultMw = alloc.ReroutedFromFaultMw,
+                    LocalNetRttUs = LocalNetRttUs,
                     InterVaultRttUs = InterVaultRttUs,
+                    LocalFixedFibreE2eUs = FixedFibreE2eUs,
                     ActiveLocalE2eRttUs = activeLocalE2eRttUs,
-                    LocalBlindTravelMm = localBlindTravelMm,
+                    CloudNetRttUs = CloudNetRttUs,
                     CloudTransportRttMs = CloudTransportRttMs,
-                    CloudControlLoopMs = CloudControlLoopMs,
-                    CloudBlindTravelM = cloudBlindTravelM,
+                    CloudFixedFibreRttMs = CloudFixedFibreMs,
                     LocalBreakoutPct = LocalBreakoutPct,
-                    WanPowerSavedMWhYr = wanPowerSavedMWhYr
+                    RingSwitchingKw = SwitchingPowerKw,
+                    WanPowerSavedMWhYr = wanPowerSavedMWhYr,
+                    LocalBlindTravelMm = localBlindTravelMm,
+                    CloudControlLoopMs = CloudControlLoopMs,
+                    CloudBlindTravelM = cloudBlindTravelM
                 },
                 Financial = new FinancialTelemetry
                 {
                     CapexTotalM = CapexTotalM,
+                    CapexTotalExactM = CapexTotalExactM,
                     CapexDistrictM = CapexDistrictM,
+                    CapexUtilityM = CapexUtilityM,
                     CapexDcOperatorM = CapexDcOperatorM,
                     CapexCruPvBessM = CapexCruPvBessM,
-                    ColocationRentEurKwMo = ColocationRentEurKwMo,
-                    ColocationRevenueM = ColocationRevenueM,
+                    CounterfactualCapexM = CounterfactualCapexM,
+                    CapexSavingsM = CapexSavingsM,
+                    RevenueAnnualM = RevenueAnnualM,
+                    OpexAnnualM = OpexAnnualM,
                     EbitdaAnnualM = EbitdaAnnualM,
+                    EbitdaExactM = EbitdaExactM,
                     EbitdaUtilityM = EbitdaUtilityM,
-                    EbitdaDcM = EbitdaDcM,
+                    EbitdaOperatorM = EbitdaOperatorM,
+                    Repex30YrM = Repex30YrM,
                     SimplePaybackYr = SimplePaybackYr,
                     IrrPct = IrrPct,
                     Npv4PctM = Npv4PctM,
+                    DiscountedPayback4PctYr = DiscountedPayback4PctYr,
                     Npv8PctM = Npv8PctM,
-                    UtilityIrrPct = UtilityIrrPct,
-                    UtilityPaybackYr = UtilityPaybackYr,
-                    UtilityLcohNetEurMwh = UtilityLcohNetEurMwh,
-                    TcoUsciM = TcoUsciM,
-                    TcoGasM = TcoGasM,
-                    TcoAshpM = TcoAshpM,
-                    BillUsciEurYr = BillUsciEurYr,
+                    DiscountedPayback8PctYr = DiscountedPayback8PctYr,
+                    StressIrrPct = StressIrrPct,
+                    Case1CapexM = Case1CapexM,
+                    Case1EbitdaAnnualM = Case1EbitdaAnnualM,
+                    Case1LcohNetEurMWh = Case1LcohNetEurMWh,
+                    Case1LcohGrossEurMWh = Case1LcohGrossEurMWh,
+                    Case1Npv4PctM = Case1Npv4PctM,
+                    Case1Npv8PctM = Case1Npv8PctM,
+                    Case1IrrPct = Case1IrrPct,
+                    Case1PaybackYr = Case1PaybackYr,
+                    Case1Grant30IrrPct = Case1Grant30IrrPct,
+                    Case1Grant30LcohEurMWh = Case1Grant30LcohEurMWh,
+                    HomeBillUsciEurYr = HomeBillUsciEurYr,
+                    HomeBillGasEurYr = HomeBillGasEurYr,
+                    HomeBillAshpEurYr = HomeBillAshpEurYr,
+                    SocietalTco30YrM = SocietalTco30YrM,
+                    GasTco30YrM = GasTco30YrM,
+                    AshpTco30YrM = AshpTco30YrM,
                     AvoidedHeatingCo2TonYr = avoidedHeatingCo2TonYr,
                     AvoidedPueCo2TonYr = avoidedPueCo2TonYr,
                     AvoidedPueEnergyMWhYr = AvoidedPueEnergyMWhYr,
-                    TotalAvoidedCo2TonYr = totalAvoidedCo2TonYr
+                    TotalAvoidedCo2TonYr = totalAvoidedCo2TonYr,
+                    ResidualDcGridCo2MinTonYr = residualDcCo2MinTonYr,
+                    ResidualDcGridCo2MaxTonYr = residualDcCo2MaxTonYr,
+                    EmbodiedCemITon = EmbodiedCemITon,
+                    EmbodiedGgbsTon = EmbodiedGgbsTon,
+                    EmbodiedLc3Ton = EmbodiedLc3Ton
                 },
                 Survey = SurveyData
             };
@@ -1082,14 +1251,14 @@ namespace RakdaSim
             return new SubsystemInfo(
                 key,
                 Fmt("Subterranean AI Vault {0} (2.0 MW)", idx + 1),
-                "Level −4 Bedrock · Data Centre",
-                "Reinforced-concrete vault (25 × 16 m, 100-yr EN 1990 life) at Level −4 bedrock beneath public plazas. Isolated by floating acoustic slabs, 1.0 m perimeter vibration trenches, and <110 dB water-mist suppression.",
+                "Level −4 Bedrock · 11-Barrier Plaza Vault",
+                "Reinforced-concrete Level −4 vault (25 × 16 × 6 m = 400 m², 8–12 m depth) beneath car-free public plazas. Protected by 11 safety and acoustic barriers including floating concrete slab on elastomeric rubber bearings, 1.0 m perimeter trench, grounded copper EMF mesh, and <110 dB low-pressure water-mist suppression.",
                 new string[]
                 {
-                    "2.0 MW IT capacity · 800 VDC SSTs (−5% loss; HTS busways optional)",
-                    "43 m³ 15-min thermal buffer tank (ΔT = 10 K · 215 m³ district total)",
+                    "2.0 MW IT (8 × 250 kW racks) · 800 VDC busways (HTS optional) · PUE 1.015",
+                    "43.0 m³ 15-min vault buffer tank (215 m³ total) + EN 1717 UPW air-gap tank",
                     "In-silicon microfluidic cooling: 75°C primary / 45°C secondary",
-                    "1.00 km NANF Hollow-Core Fiber ring hop (8.16 μs RTT)"
+                    "1.00 km NANF Hollow-Core Fibre ring hop (8.16 μs RTT)"
                 },
                 delegate(SimResult sim)
                 {
@@ -1099,7 +1268,7 @@ namespace RakdaSim
                         Kv("Status", v.Faulted ? "FAULTED (OFFLINE)" : "ONLINE (NOMINAL)"),
                         Kv("IT Load", Fmt("{0:F2} / 2.00 MW ({1:F0}%)", v.ItMw, v.LoadPct)),
                         Kv("Captured Heat", Fmt("{0:F2} MW_th", v.HeatMw)),
-                        Kv("75°C Primary Flow", Fmt("{0:F2} L/s ({1:F0} L/min)", v.FlowPrimaryLmin / 60.0, v.FlowPrimaryLmin)),
+                        Kv("75°C Primary Flow", Fmt("{0:F1} L/min", v.FlowPrimaryLmin)),
                         Kv("Zone Thermal Weight", Fmt("{0:F0}%", v.ZoneWeight * 100.0))
                     };
                 }
@@ -1116,22 +1285,45 @@ namespace RakdaSim
                 map[vi.Key] = vi;
             }
 
-            map["thermal_store"] = new SubsystemInfo(
-                "thermal_store",
-                "2,500 m³ Stratified Pressurised Thermal Store",
-                "Loop 2 · Thermal Buffering",
-                "Insulated stratified water tank (ΔT = 35 K, 101.6 MWh_th gross / 91.4 MWh_th usable) sustaining average winter demand for 15 h with zero DC heat and 48 h alongside the 8.0 MW_th backup HTHPs.",
+            map["energy_centre"] = new SubsystemInfo(
+                "energy_centre",
+                "Civic Energy Centre Superblock (5.0 ha)",
+                "District Thermal & Grid Hub",
+                "Dedicated 5.0 ha civic utility compound housing the 2,500 m³ pressurised thermal store, 8.0 MW_th backup heat pump bank, 0.4 MW_e PFAS-free micro-ORC, N+1 dry coolers, 8 MW / 32 MWh LFP BESS yard, and water filtration plant.",
                 new string[]
                 {
-                    "Volume: 2,500 m³ insulated steel/RC tank (100-yr civil life)",
-                    "Capacity: 101.6 MWh_th gross / 91.4 MWh_th usable (ΔT = 35 K)",
-                    "15 h winter carry standalone · 48 h peak resilience w/ 8.0 MW HTHP"
+                    "EN 253 70/35°C interface (30 km network, 13.0 W/m loss = 0.39 MW)",
+                    "2,500 m³ thermal store (91.4 MWh usable) + 8.0 MW_th backup heat pumps",
+                    "0.4 MW_e PFAS-free ORC + N+1 dry coolers (zero cooling towers)"
                 },
                 delegate(SimResult sim)
                 {
                     return new List<KeyValuePair<string, string>>
                     {
-                        Kv("State of Charge", Fmt("{0:F0}% ({1:F1} / 91.4 MWh usable)", sim.Thermal.ThermalStoreSoc * 100.0, sim.Thermal.ThermalStoreUsableMWh)),
+                        Kv("Captured Waste Heat", Fmt("{0:F2} MW_th", sim.Thermal.CapturedHeatMw)),
+                        Kv("Demand (incl. 0.39 MW loss)", Fmt("{0:F2} MW_th", sim.Thermal.GrossDemandWithLossMw)),
+                        Kv("Net Coverage (Gross)", Fmt("{0:F1}% ({1:F1}%)", sim.Thermal.AnnualCoveragePct, sim.Thermal.AnnualGrossCoveragePct)),
+                        Kv("BESS Dispatch", sim.Electrical.BessMode)
+                    };
+                }
+            );
+
+            map["thermal_store"] = new SubsystemInfo(
+                "thermal_store",
+                "2,500 m³ Pressurised Thermal Store (ΔT = 35 K)",
+                "Loop 2 · Thermal Buffering",
+                "Insulated pressurised stratified water tank (ΔT = 35 K, 101.6 MWh gross / 91.4 MWh usable, 15 h winter-average carry) buffering diurnal swings and −3°C cold-snap peaks alongside the 8.0 MW_th backup HTHPs.",
+                new string[]
+                {
+                    "Volume: 2,500 m³ pressurised steel/RC tank (ΔT = 35 K)",
+                    "Capacity: 101.6 MWh gross / 91.4 MWh usable (15 h carry)",
+                    "Combined >48 h peak resilience with 8.0 MW_th backup heat pumps"
+                },
+                delegate(SimResult sim)
+                {
+                    return new List<KeyValuePair<string, string>>
+                    {
+                        Kv("State of Charge", Fmt("{0:F0}% ({1:F1} MWh_th)", sim.Thermal.ThermalStoreSoc * 100.0, sim.Thermal.ThermalStoreEnergyMWh)),
                         Kv("Charge Rate", Fmt("{0:F2} MW_th", sim.Thermal.ThermalStoreChargeMw)),
                         Kv("Discharge Rate", Fmt("{0:F2} MW_th", sim.Thermal.ThermalStoreDischargeMw))
                     };
@@ -1142,143 +1334,129 @@ namespace RakdaSim
                 "hthp_bank",
                 "8.0 MW_th Natural-Refrigerant Backup HTHP Bank",
                 "Loop 2 · Peaking & Scenario B",
-                "High-temperature heat pumps covering cautious −3°C cold-snap deficits (−4.31 MW_th) and Scenario B fallback (40°C → 75°C condensing at COP 4.0–6.0; ~8.5 MW / €5.1M for full boost, +€33/MWh).",
+                "Backup air-source heat pumps (8.0 MW_th, COP 2.5) and Scenario B 45°C → 75°C fallback upgrade (~8.5 MW_th, COP 4.0–6.0, +€33/MWh LCOH) guaranteeing >48 h cold-snap resilience.",
                 new string[]
                 {
-                    "Rated thermal output: 8.0 MW_th (natural refrigerant)",
-                    "Scenario B COP band: 4.0 – 6.0 (5.9–8.8 GWh_e/yr, LCOH → €126/MWh)",
-                    "Covers −4.31 MW_th cautious deficit at −3°C & 48 h outage resilience"
+                    "Backup capacity: 8.0 MW_th (COP 2.5) for >48 h peak resilience",
+                    "Scenario B fallback (40°C → 75°C): COP 4.0–6.0 (Carnot 9.95, +€33/MWh)",
+                    "Covers −4.31 MW_th cautious peak gap at −3°C (u=0.70, f=0.80)"
                 },
                 delegate(SimResult sim)
                 {
                     return new List<KeyValuePair<string, string>>
                     {
                         Kv("Thermal Output", Fmt("{0:F2} MW_th", sim.Thermal.HthpThermalOutputMw)),
-                        Kv("Electrical Draw", Fmt("{0:F2} MW_e", sim.Thermal.HthpElectricalMw + sim.Thermal.ScenarioBElecMw)),
+                        Kv("Electrical Draw", Fmt("{0:F2} MW_e", sim.Thermal.HthpElectricalMw)),
                         Kv("Operating COP", Fmt("{0:F2}", sim.Thermal.HthpCop)),
-                        Kv("Scenario B Fallback", sim.Thermal.ScenarioBActive ? "Armed (40°C → 75°C, +€33/MWh)" : "Standby")
+                        Kv("Scenario B Fallback", sim.Thermal.ScenarioBActive ? "Armed (45°C → 75°C)" : "Standby")
                     };
                 }
             );
 
-            map["tces"] = new SubsystemInfo(
-                "tces",
-                "Optional R&D Pad — SrBr₂ / K₂CO₃ TCES (Excluded from Base)",
-                "Optional R&D · Not in Base CapEx",
-                "Thermochemical energy storage was evaluated during early concept work and excluded from the canonical RAKDA-USCI base CapEx and 3-tier surplus cascade.",
+            map["direct_heat_buyers"] = new SubsystemInfo(
+                "direct_heat_buyers",
+                "Tier 1 Direct 70–75°C Heat Buyers (€95/MWh)",
+                "3-Tier Summer Surplus Cascade · Tier 1",
+                "Industrial, commercial, leisure pool, laundry, greenhouse, and adsorption-cooling offtakers purchasing high-exergy 70–75°C surplus heat directly before power conversion.",
                 new string[]
                 {
-                    "Status: Excluded from €136.66M base CapEx & LCOH model",
-                    "Replaced by direct 70–75°C commercial sales + 0.4 MW_e Micro-ORC + Dry Coolers"
+                    "Tariff: €95/MWh direct thermal offtake",
+                    "Priority Tier #1 of 44,816 MWh_th/yr surplus (35,852 MWh @ 75°C)",
+                    "Feeds swimming pools, commercial laundries & greenhouses"
                 },
                 delegate(SimResult sim)
                 {
                     return new List<KeyValuePair<string, string>>
                     {
-                        Kv("Base Cascade Allocation", "0.00 MW_th (Excluded from base scope)"),
-                        Kv("Total Surplus Available", Fmt("{0:F2} MW_th", sim.Thermal.SurplusMw))
-                    };
-                }
-            );
-
-            map["ti_ptes"] = new SubsystemInfo(
-                "ti_ptes",
-                "Optional R&D Pad — TI-PTES Carnot Battery (Excluded from Base)",
-                "Optional R&D · Not in Base CapEx",
-                "Thermally-Integrated Pumped Thermal Energy Storage is excluded from the canonical RAKDA-USCI base CapEx and 3-tier surplus cascade (future R&D option only).",
-                new string[]
-                {
-                    "Status: Excluded from €136.66M base CapEx & DCF model",
-                    "Active grid firming delivered by 8 MW / 32 MWh LFP BESS"
-                },
-                delegate(SimResult sim)
-                {
-                    return new List<KeyValuePair<string, string>>
-                    {
-                        Kv("Base Cascade Allocation", "0.00 MW_th (Excluded from base scope)"),
-                        Kv("Active BESS Mode", sim.Electrical.BessMode)
+                        Kv("Active Buyer Offtake", Fmt("{0:F2} MW_th", sim.Thermal.DirectHeatBuyersMw)),
+                        Kv("Total Surplus Available", Fmt("{0:F2} MW_th", sim.Thermal.SurplusMw)),
+                        Kv("Annual Surplus Pool", Fmt("{0:F0} MWh_th/yr", sim.Thermal.AnnualSurplusMWh))
                     };
                 }
             );
 
             map["micro_orc"] = new SubsystemInfo(
                 "micro_orc",
-                "Summer Residual Micro-ORC Skid (~0.4 MW_e)",
-                "Exergy Cascade Tier 2 · Power Recovery",
-                "PFAS-free Organic Rankine Cycle turbine converting 75°C summer surplus (17.2% Carnot ceiling @ 15°C sink → 7.2–8.3% η_ORC) into 2.60–2.97 GWh_e/yr (~0.4 MW_e, €0.35M/yr / +€3.5M utility NPV).",
+                "0.4 MW_e (400 kW_e) PFAS-Free Micro-ORC Skid",
+                "3-Tier Summer Surplus Cascade · Tier 2",
+                "PFAS-free Organic Rankine Cycle turbine converting residual 75°C surplus heat into clean electricity at 7.2–8.3% efficiency (2.60–2.97 GWh_e/yr, ~€10/MWh thermal value, +€0.35M/yr revenue).",
                 new string[]
                 {
-                    "Carnot ceiling: 17.2% (75°C vs 15°C sink) → 7.2–8.3% η_ORC",
-                    "Output: ~0.4 MW_e (2.60–2.97 GWh_e/yr · €0.35M/yr revenue)"
+                    "Rated output: 400 kW_e (0.4 MW_e) PFAS-free working fluid",
+                    "Thermal efficiency: 7.2–8.3% (17.2% Carnot limit, 7.8% nominal)",
+                    "Annual generation: 2,595–2,966 MWh_e/yr (+€3.5M NPV)"
                 },
                 delegate(SimResult sim)
                 {
                     return new List<KeyValuePair<string, string>>
                     {
-                        Kv("Thermal Input (75°C)", Fmt("{0:F2} MW_th", sim.Thermal.OrcThermalInputMw)),
+                        Kv("Thermal Input", Fmt("{0:F2} MW_th", sim.Thermal.OrcThermalInputMw)),
                         Kv("Electrical Generation", Fmt("{0:F1} kW_e", sim.Thermal.OrcOutputKw)),
-                        Kv("Commercial Heat Sales", Fmt("{0:F2} MW_th", sim.Thermal.CommercialHeatSalesMw))
-                    };
-                }
-            );
-
-            map["mof_chiller"] = new SubsystemInfo(
-                "mof_chiller",
-                "Tier 1 Commercial Heat & Optional Adsorption Cooling",
-                "Exergy Cascade Tier 1 · 75°C Direct Sales",
-                "Direct 70–75°C heat sales to local commercial buyers (pools, laundries, greenhouses, thermally driven adsorption chillers) delivering 1.8×–12.5× ORC value.",
-                new string[]
-                {
-                    "Priority Tier #1 of 44,816 MWh/yr summer surplus (35,852 MWh @ 75°C)",
-                    "Direct heat value ~€95/MWh vs ~€10/MWh thermal input for ORC"
-                },
-                delegate(SimResult sim)
-                {
-                    return new List<KeyValuePair<string, string>>
-                    {
-                        Kv("Tier 1 Commercial Sales", Fmt("{0:F2} MW_th", sim.Thermal.CommercialHeatSalesMw)),
-                        Kv("Total Surplus Stream", Fmt("{0:F2} MW_th", sim.Thermal.SurplusMw))
+                        Kv("Rated Cap", "400.0 kW_e")
                     };
                 }
             );
 
             map["dry_coolers"] = new SubsystemInfo(
                 "dry_coolers",
-                "N+1 Low-Noise Dry Coolers (Cascade Tier 3)",
-                "Exergy Cascade Tier 3 · Heat Rejection",
-                "Zero-water adiabatic/dry heat rejection bank at the energy centre ensuring server uptime never depends on summer heat demand—saving 157,680–175,200 m³/yr of potable tower water.",
+                "N+1 Low-Noise Dry Coolers (Tier 3 Backup)",
+                "3-Tier Summer Surplus Cascade · Tier 3",
+                "Zero-evaporation dry heat rejection bank handling residual thermal surplus (€0/MWh) after Direct Heat Buyers and the 400 kW_e Micro-ORC are saturated—avoiding 157,680–175,200 m³/yr of potable tower water.",
                 new string[]
                 {
-                    "Zero evaporative water consumption (saves 157,680–175,200 m³/yr)",
-                    "N+1 redundancy with remote acoustic shrouding at energy centre"
+                    "Zero evaporative water loss (saves 157,680–175,200 m³/yr potable)",
+                    "Tier #3 N+1 acoustic-shrouded rejection backup (€0/MWh)"
                 },
                 delegate(SimResult sim)
                 {
                     return new List<KeyValuePair<string, string>>
                     {
                         Kv("Heat Rejected", Fmt("{0:F2} MW_th", sim.Thermal.DryCoolerRejectionMw)),
-                        Kv("Avoided Cooling Water", "157,680–175,200 m³/yr")
+                        Kv("Avoided Potable Water", Fmt("{0:N0} m³/yr", sim.Hydrology.AvoidedPotableWaterM3Yr))
                     };
                 }
             );
 
-            map["rainwater_cistern"] = new SubsystemInfo(
-                "rainwater_cistern",
-                "10,000 m³ Subterranean RC Drought Cistern",
-                "Loop 3 · Hydrological Resilience",
-                "Reinforced-concrete cistern capturing runoff from 10 ha (100,000 m²) inert roofs (772.5 mm/yr, C_r=0.80, η_f=0.90 → 55,620 m³/yr, 152 m³/d), keeping ≥6,700 m³ (44-day drought reserve).",
+            map["filtration_plant"] = new SubsystemInfo(
+                "filtration_plant",
+                "Civic Rainwater & 3-Stage Grade A UPW Plant",
+                "Loop 3 · Hydrological & Purification Hub",
+                "Integrated filtration facility pairing the 10,000 m³ baffled concrete rainwater cistern with 3-stage Grade A UPW polishing (UF + MCDI + Mixed-Bed/UV-C/BDD) and EN 1717 Type AA/AB physical air-gap separation.",
                 new string[]
                 {
-                    "Capacity: 10,000 m³ (6,700 m³ min across 3,318 m³ swing = 44 d reserve)",
-                    "Water grades: Grade A UPW (≤3,265 m³/yr), Grade B toilets/laundry, Grade C parks",
-                    "Survey (N=105): 3.87/5.00 recycled water score (72.8% comfortable)"
+                    "10 ha inert roofs → 55,620 m³/yr (152 m³/day), 6,700 m³ min (44-day reserve)",
+                    "Grade A UPW (≤3,265 m³/yr, <5.9% yield) · Grade B toilets · Grade C parks",
+                    "EN 1717 Type AA/AB physical air-gap separation from potable mains"
                 },
                 delegate(SimResult sim)
                 {
                     return new List<KeyValuePair<string, string>>
                     {
                         Kv("Cistern Volume", Fmt("{0:F0} / 10,000 m³ ({1:F0}%)", sim.Hydrology.CisternVolumeM3, sim.Hydrology.CisternSoc * 100.0)),
-                        Kv("Drought Reserve", Fmt("{0:F1} days @ 152 m³/d", sim.Hydrology.DroughtAutonomyDays)),
+                        Kv("Drought Autonomy", Fmt("{0:F1} days", sim.Hydrology.DroughtAutonomyDays)),
+                        Kv("Annual Rain Harvest", Fmt("{0:F0} m³/yr", sim.Hydrology.AnnualRainHarvestM3)),
+                        Kv("UPW Coolant Grade", Fmt("{0} (≤3,265 m³/yr)", sim.Hydrology.UpwGrade))
+                    };
+                }
+            );
+
+            map["rainwater_cistern"] = new SubsystemInfo(
+                "rainwater_cistern",
+                "10,000 m³ Baffled Concrete Rainwater Cistern",
+                "Loop 3 · Hydrological Resilience",
+                "Subterranean reinforced-concrete cistern capturing runoff from 10 ha (100,000 m²) of inert PV/slate roofs (Dublin 772.5 mm/yr, C_r=0.80, η_f=0.90 = 55,620 m³/yr), maintaining a 6,700 m³ minimum 44-day drought reserve.",
+                new string[]
+                {
+                    "Capacity: 10,000 m³ (3,318 m³ seasonal swing, 6,700 m³ = 44-day reserve)",
+                    "Catchment: 100,000 m² (10 ha) inert roofs → 55,620 m³/yr (152 m³/day)",
+                    "Survey (N=105): 3.87/5.00 recycled-water acceptance (72.8% positive)"
+                },
+                delegate(SimResult sim)
+                {
+                    return new List<KeyValuePair<string, string>>
+                    {
+                        Kv("Cistern Volume", Fmt("{0:F0} / 10,000 m³ ({1:F0}%)", sim.Hydrology.CisternVolumeM3, sim.Hydrology.CisternSoc * 100.0)),
+                        Kv("Drought Autonomy", Fmt("{0:F1} days (Full: {1:F1} d)", sim.Hydrology.DroughtAutonomyDays, sim.Hydrology.FullTankAutonomyDays)),
                         Kv("Annual Rain Harvest", Fmt("{0:F0} m³/yr", sim.Hydrology.AnnualRainHarvestM3))
                     };
                 }
@@ -1286,33 +1464,34 @@ namespace RakdaSim
 
             map["ultrapure_train"] = new SubsystemInfo(
                 "ultrapure_train",
-                "Grade A Semiconductor Ultrapure Water (UPW) Train",
+                "3-Stage Semiconductor Grade A Ultrapure Water Train",
                 "Loop 3 · Microfluidic Polish",
-                "Closed-loop Grade A UPW makeup train (≤3,265 m³/yr, <5.9% of harvested yield): dead-end UF + MCDI + mixed-bed DI + UV-C LED + BDD/Ti₄O₇ PFAS oxidation, isolated by EN 1717 physical air-gaps.",
+                "Closed-loop Stage 1 Dead-End UF (<0.1 kWh/m³) → Stage 2 MCDI (0.234 kWh/m³, ~85% chemical cut) → Stage 3 Mixed-Bed DI + UV-C LED quartz reactors + BDD/Ti₄O₇ PFAS oxidation delivering Grade A UPW makeup (≤3,265 m³/yr).",
                 new string[]
                 {
-                    "Grade A = UPW (≤1.0 μS/cm, 1–18.2 MΩ·cm, ≤0.2–1.0 μm, ≤1 ppm SiO₂)",
-                    "Grade B = toilets & laundry (no dishwashers) · Grade C = park irrigation"
+                    "Grade A UPW: ≤ 1.0 μS/cm · 1–18.2 MΩ·cm · ≤ 0.2–1.0 μm · ≤ 1.0 ppm SiO₂",
+                    "UF (<0.1 kWh/m³) + MCDI (0.234 kWh/m³) + UV-C + BDD/Ti₄O₇ PFAS cells",
+                    "EN 1717 Type AA/AB physical air-gap backflow protection"
                 },
                 delegate(SimResult sim)
                 {
                     return new List<KeyValuePair<string, string>>
                     {
-                        Kv("Primary 75°C Flow", Fmt("{0:F1} L/s ({1:F0} L/min)", sim.Thermal.PrimaryGrossFlowLs, sim.Thermal.PrimaryGrossFlowLmin)),
-                        Kv("Secondary 45°C Flow", Fmt("{0:F1} L/s ({1:F0} L/min)", sim.Thermal.SecondaryGrossFlowLs, sim.Thermal.SecondaryGrossFlowLmin)),
-                        Kv("Annual Grade A Makeup", "≤ 3,265 m³/yr (< 5.9% of yield)")
+                        Kv("Primary 75°C Loop Flow", Fmt("{0:F1} L/min ({1:F1} L/s)", sim.Thermal.PrimaryGrossFlowLmin, sim.Thermal.PrimaryGrossFlowLs)),
+                        Kv("Secondary 45°C Flow", Fmt("{0:F1} L/min ({1:F1} L/s)", sim.Thermal.SecondaryGrossFlowLmin, sim.Thermal.SecondaryGrossFlowLs)),
+                        Kv("Quality & Grade", Fmt("{0} · ≤1.0 μS/cm · 1–18.2 MΩ·cm", sim.Hydrology.UpwGrade))
                     };
                 }
             );
 
             map["rooftop_pv"] = new SubsystemInfo(
                 "rooftop_pv",
-                "12 MW_p Rooftop Solar PV Array (CRU Asset)",
+                "12 MW_p Inert Rooftop Solar PV Array (CRU Asset)",
                 "Behind-the-Meter Power",
-                "District-wide rooftop PV fleet generating 10,956 MWh_e/yr behind the meter to reduce grid draw from 88,914 to 77,958 MWh_e/yr.",
+                "District-wide 12.0 MW_p rooftop PV fleet on inert roofs generating 10,956 MWh_e/yr behind the meter to cut net grid import from 88,914 to 77,958 MWh_e/yr.",
                 new string[]
                 {
-                    "Installed capacity: 12.0 MW_p · 10,956 MWh_e/yr",
+                    "Installed capacity: 12.0 MW_p · 10,956 MWh_e/yr yield",
                     "Part of €15.30M CRU/EirGrid LEU compliance package"
                 },
                 delegate(SimResult sim)
@@ -1347,37 +1526,82 @@ namespace RakdaSim
                 }
             );
 
-            map["autonomous_pods"] = new SubsystemInfo(
-                "autonomous_pods",
-                "Autonomous 6G V2X Transit Pods & HCF Optical Link",
-                "Optical Ring · Mobility Safety",
-                "Zero-emission autonomous pods steered via 0.25 km NANF Hollow-Core Fiber + Co-Packaged Optics to the nearest healthy subterranean vault.",
+            map["hero_apartment"] = new SubsystemInfo(
+                "hero_apartment",
+                "Hero Mid-Rise Passive House Apartment Block",
+                "Residential Building Integration · 5–7 Floors",
+                "Cutaway Passive House apartment block (15 kWh/m²/yr space heat) with instant Heat Interface Units (70°C supply / 35°C return, ≥60°C tankless DHW), radiant floor loops, purple Grade B rainwater risers, and EN 1717 air-gapped potable kitchen mains.",
                 new string[]
                 {
-                    "Local HCF+CPO E2E RTT: 143.2 μs wireless / 48.2 μs fibre (1.99 mm @ 50 km/h)",
-                    "vs Regional Cloud (75 km SMF): 7.64 ms RTT / 90 ms loop = 1.25 m blind",
-                    "87.34% local traffic breakout (saves ~455 MWh_e/yr WAN power)"
+                    "Instant HIU (70/35°C, ≥60°C DHW, zero tank) · €536/yr bill (vs €1,001 gas)",
+                    "Grade B purple risers (toilets/laundry) + EN 1717 potable kitchen separation",
+                    "Inert PV roof catchment feeding rainwater downspouts"
                 },
                 delegate(SimResult sim)
                 {
                     return new List<KeyValuePair<string, string>>
                     {
-                        Kv("Active V2X E2E RTT", Fmt("{0:F1} μs", sim.Optical.ActiveLocalE2eRttUs)),
-                        Kv("Blind Travel @ 50 km/h", Fmt("{0:F2} mm (vs 1.25 m cloud)", sim.Optical.LocalBlindTravelMm)),
-                        Kv("WAN Energy Saved", Fmt("{0:F0} MWh_e/yr", sim.Optical.WanPowerSavedMWhYr))
+                        Kv("EN 253 Supply / Return", "70.0°C / 35.0°C"),
+                        Kv("District Demand", Fmt("{0:F2} MW_th", sim.Thermal.DistrictDemandMw)),
+                        Kv("USCI Home Heat Bill", Fmt("€{0:F0}/yr (vs €{1:F0} gas)", sim.Financial.HomeBillUsciEurYr, sim.Financial.HomeBillGasEurYr))
+                    };
+                }
+            );
+
+            map["hero_house"] = new SubsystemInfo(
+                "hero_house",
+                "Hero Passive House Townhouse / Detached Home",
+                "Residential Building Integration · 2–3 Floors",
+                "Exposable Passive House dwelling revealing instant HIU, radiant underfloor heating loops, Grade B laundry/WC purple plumbing, EN 1717 potable air-gap, inert PV roof gutters, and Grade C exterior garden irrigation tap.",
+                new string[]
+                {
+                    "Passive House envelope: 15 kWh/m²/yr space heat + 9.63 kWh/day DHW",
+                    "Instant HIU (≥60°C DHW) + radiant UFH + Grade B WC/laundry + Grade C garden tap",
+                    "Household bill €536/yr vs €1,001 gas / €1,691 ASHP"
+                },
+                delegate(SimResult sim)
+                {
+                    return new List<KeyValuePair<string, string>>
+                    {
+                        Kv("Ambient Temp", Fmt("{0:F1} °C", sim.Inputs.AmbientTempC)),
+                        Kv("District Heat Load", Fmt("{0:F2} MW_th", sim.Thermal.DistrictDemandMw)),
+                        Kv("USCI vs ASHP Bill", Fmt("€{0:F0}/yr vs €{1:F0}/yr", sim.Financial.HomeBillUsciEurYr, sim.Financial.HomeBillAshpEurYr))
+                    };
+                }
+            );
+
+            map["microchip_die"] = new SubsystemInfo(
+                "microchip_die",
+                "3D In-Silicon Microfluidic Die Stack (Fig. 3.6)",
+                "Loop 1 · Direct-to-Chip Cooling",
+                "880 μm 3D Logic & Memory die stack etched with 50–100 μm branching microchannels and dense micro-pin-fins under a transparent manifold lid, flanked by edge Co-Packaged Optics (CPO) chiplets and backed by a c-BAs substrate + 45°C secondary preheat cold plate.",
+                new string[]
+                {
+                    "Grade A UPW enters at 50°C → exits at 75–80°C (ΔT = 25 K, 80% primary)",
+                    "45°C secondary cold plate captures 20% heat (42°C preheat loop)",
+                    "Edge CPO optical transceivers on 3.0 km NANF hollow-core fibre ring"
+                },
+                delegate(SimResult sim)
+                {
+                    return new List<KeyValuePair<string, string>>
+                    {
+                        Kv("Primary 75°C Capture", Fmt("{0:F2} MW_th ({1:F1} L/s)", sim.Thermal.PrimaryNetHeatMw, sim.Thermal.PrimaryGrossFlowLs)),
+                        Kv("Secondary 45°C Capture", Fmt("{0:F2} MW_th ({1:F1} L/s)", sim.Thermal.SecondaryNetHeatMw, sim.Thermal.SecondaryGrossFlowLs)),
+                        Kv("Total IT Heat Capture", Fmt("{0:F0}% ({1:F2} MW_th)", sim.Thermal.HeatCaptureEff * 100.0, sim.Thermal.CapturedHeatMw))
                     };
                 }
             );
 
             map["civic_plaza"] = new SubsystemInfo(
                 "civic_plaza",
-                "Public Civic Plaza (Over Vault Footprint)",
+                "Public Civic Plaza (Over Level −4 Vault)",
                 "Acoustic & Social Mitigation",
-                "Car-free public square sited directly above a Level −4 vault (~350 m² footprint), addressing the #1 resident survey concern (noise/vibration, 35.1%, N=105 cleaned).",
+                "Car-free public square sited directly above a Level −4 vault (25 × 16 m = 400 m² footprint), keeping zero vaults under residential buildings and addressing the #1 survey concern (noise/vibration, 35.1%).",
                 new string[]
                 {
-                    "Zero vaults under residential foundations (100-yr EN 1990 concrete)",
-                    "Survey (N=105): 3.20/5.00 DC comfort (47.1% pos / 17.3% neut / 35.6% low)"
+                    "Zero vaults under residential foundations (5 plazas × 400 m²)",
+                    "Survey (N=105): 3.20/5.00 DC comfort (64.4% pos/neutral)",
+                    "11-barrier isolation: floating slab on rubber bearings + 1.0 m trench"
                 },
                 delegate(SimResult sim)
                 {
@@ -1385,7 +1609,7 @@ namespace RakdaSim
                     {
                         Kv("Active Vaults Below", Fmt("{0} / 5 online", sim.Electrical.ActiveVaultCount)),
                         Kv("Max Fire-Mist Noise", "< 110 dB (subterranean isolated)"),
-                        Kv("Survey Top Concern Addressed", "Noise/Vibration (35.1%, N=105)")
+                        Kv("Survey Top Concern Addressed", "Noise/Vibration (35.1%)")
                     };
                 }
             );
@@ -1393,20 +1617,22 @@ namespace RakdaSim
             map["civic_hub"] = new SubsystemInfo(
                 "civic_hub",
                 "Schools, Health Centre & Community Hub (15.0 ha)",
-                "2045 Circular District Anchor",
-                "4 primary schools, 2 secondary schools, primary health centre, and sports hub served by the 30 km pre-insulated 70/35°C EN 253 network (13.0 W/m loss = 3,421 MWh/yr = 9.1%).",
+                "2045 Circular District Anchor · 3.0 km HCF Ring",
+                "4 primary schools, 2 secondary schools, primary health centre, and civic hub served by the 30 km EN 253 70/35°C district heating ring and 3.0 km hollow-core fibre network (telehealth, education, smart-grid fault protection, building telemetry).",
                 new string[]
                 {
-                    "15.0 ha civic/education + 14.0 ha retail/offices + 25.0 ha parks",
-                    "30 km EN 253 70/35°C steel pipes (13.0 W/m = 9.1% loss; 259 MWh_e/yr pump)"
+                    "15.0 ha schools/civic + 9.0 ha commercial + 5.0 ha Energy Centre + 25.0 ha parks",
+                    "30 km EN 253 70/35°C ring (13.0 W/m loss = 3,421 MWh/yr = 9.1%)",
+                    "3.17 μs local net RTT · 48.2 μs fixed fibre · 87.34% local breakout"
                 },
                 delegate(SimResult sim)
                 {
                     return new List<KeyValuePair<string, string>>
                     {
-                        Kv("Network Demand (incl. 0.39 MW loss)", Fmt("{0:F2} MW_th", sim.Thermal.TotalNetworkDemandMw)),
+                        Kv("District Thermal Demand", Fmt("{0:F2} MW_th (+0.39 MW loss)", sim.Thermal.DistrictDemandMw)),
                         Kv("EN 253 Pumping Power", Fmt("{0:F1} kW_e", sim.Thermal.RingPumpingKw)),
-                        Kv("Net Heat Coverage Ratio", Fmt("{0:F1}%", sim.Thermal.AnnualCoveragePct))
+                        Kv("Net Heat Coverage", Fmt("{0:F1}%", sim.Thermal.AnnualCoveragePct)),
+                        Kv("SDN Shift Efficiency", Fmt("{0:F1}×", sim.Optical.SdnEfficiencyFactor))
                     };
                 }
             );
@@ -1415,21 +1641,106 @@ namespace RakdaSim
                 "residential_district",
                 "7,500-Home Circular Residential District (20,000 Residents)",
                 "180.0 ha Masterplan · 90.0 ha Residential",
-                "Mixed-density 2045 urban district (3,095 buildings, 83.3 dph) heated by recovered data-centre waste heat via instantaneous HIUs (≥55°C tap, zero stored DHW).",
+                "Mixed-density 2045 Passive House superblock grid (3,095 buildings, 83.3 dph) heated by recovered data-centre waste heat via the 30 km EN 253 70/35°C district network.",
                 new string[]
                 {
-                    "3,300 mid-rise · 1,200 low-rise · 2,100 townhouses · 900 detached",
-                    "Annual demand: 37,612 MWh_th/yr · €536/yr bill vs €1,001 Gas / €1,691 ASHP",
-                    "Avoided heating CO₂: 7,230–7,270 t/yr (6.8–7.5 mo embodied payback)"
+                    "3,300 mid-rise (55 blks) · 1,200 low-rise (40 blks) · 2,100 townhouses · 900 detached",
+                    "Demand: 37,612 MWh_th/yr (41,033 MWh_th/yr w/ loss) · 12.0°C balance",
+                    "Avoided heating CO₂: 7,230–7,270 t/yr · 30-yr TCO €520M (vs €826M gas)"
                 },
                 delegate(SimResult sim)
                 {
                     return new List<KeyValuePair<string, string>>
                     {
                         Kv("Ambient Temp", Fmt("{0:F1} °C", sim.Inputs.AmbientTempC)),
-                        Kv("Building Heat Demand", Fmt("{0:F2} MW_th", sim.Thermal.DistrictDemandMw)),
+                        Kv("Total Heat Demand", Fmt("{0:F2} MW_th ({1:F2} w/ loss)", sim.Thermal.DistrictDemandMw, sim.Thermal.GrossDemandWithLossMw)),
                         Kv("Annualised Demand", Fmt("{0:F0} MWh_th/yr", sim.Thermal.AnnualisedDemandMWh)),
-                        Kv("Avoided Heating CO₂", Fmt("{0:F0} tCO₂/yr (7,230–7,270 nom.)", sim.Financial.AvoidedHeatingCo2TonYr))
+                        Kv("Avoided Heating CO₂", Fmt("{0:F0} tCO₂/yr (7,230–7,270)", sim.Financial.AvoidedHeatingCo2TonYr))
+                    };
+                }
+            );
+
+            // Legacy V2 compatibility aliases (removed from Final Report baseline; kept so unstaged C# scenes & CaptureScreenshots never see null)
+            map["tces"] = new SubsystemInfo(
+                "tces",
+                "[Legacy Draft 3.2] TCES (Removed from Final Report)",
+                "Deprecated Compatibility Alias",
+                "Thermochemical Energy Storage (TCES) was removed from the Final Report 3-tier summer surplus cascade in favour of Direct Heat Buyers (€95/MWh), 0.4 MW_e PFAS-free ORC, and N+1 dry coolers.",
+                new string[]
+                {
+                    "Removed from Final Report baseline (0.00 MW_th active)",
+                    "Replaced by Tier 1 Direct 70–75°C Heat Buyers"
+                },
+                delegate(SimResult sim)
+                {
+                    return new List<KeyValuePair<string, string>>
+                    {
+                        Kv("Active Charging", Fmt("{0:F2} MW_th (Removed)", sim.Thermal.TcesChargeMw)),
+                        Kv("Tier 1 Direct Buyers", Fmt("{0:F2} MW_th", sim.Thermal.DirectHeatBuyersMw)),
+                        Kv("Total Surplus Available", Fmt("{0:F2} MW_th", sim.Thermal.SurplusMw))
+                    };
+                }
+            );
+
+            map["ti_ptes"] = new SubsystemInfo(
+                "ti_ptes",
+                "[Legacy Draft 3.2] TI-PTES (Removed from Final Report)",
+                "Deprecated Compatibility Alias",
+                "TI-PTES Carnot battery was removed from the Final Report baseline; grid/thermal buffering is provided by the 2,500 m³ thermal store and 8 MW / 32 MWh LFP BESS.",
+                new string[]
+                {
+                    "Removed from Final Report baseline (0.00 MW_th active)",
+                    "Replaced by 2,500 m³ Thermal Store + 8 MW / 32 MWh LFP BESS"
+                },
+                delegate(SimResult sim)
+                {
+                    return new List<KeyValuePair<string, string>>
+                    {
+                        Kv("Thermal Input", Fmt("{0:F2} MW_th (Removed)", sim.Thermal.TiPtesChargeMw)),
+                        Kv("Electric Storage Eq.", Fmt("{0:F2} MW_e", sim.Thermal.TiPtesElectricEqMw)),
+                        Kv("BESS Status", sim.Electrical.BessMode)
+                    };
+                }
+            );
+
+            map["mof_chiller"] = new SubsystemInfo(
+                "mof_chiller",
+                "[Legacy Draft 3.2] MOF Chillers (Removed from Final Report)",
+                "Deprecated Compatibility Alias",
+                "Standalone utility MOF chillers were removed from the Final Report baseline; adsorption cooling is served as an external Tier 1 Direct Heat Buyer (€95/MWh).",
+                new string[]
+                {
+                    "Removed from Final Report baseline (0.00 MW_th active)",
+                    "Tier 1 Direct Heat Buyers handle external 70–75°C cooling demand"
+                },
+                delegate(SimResult sim)
+                {
+                    return new List<KeyValuePair<string, string>>
+                    {
+                        Kv("Heat Driven Input", Fmt("{0:F2} MW_th (Removed)", sim.Thermal.MofChillerMw)),
+                        Kv("Tier 1 Direct Buyers", Fmt("{0:F2} MW_th", sim.Thermal.DirectHeatBuyersMw))
+                    };
+                }
+            );
+
+            map["autonomous_pods"] = new SubsystemInfo(
+                "autonomous_pods",
+                "[Legacy Draft 3.2] 3.0 km HCF Ring & Civic Optical Services",
+                "Deprecated Compatibility Alias · Optical Ring",
+                "Autonomous V2X pods were removed in Final Report §3.8; the 3.0 km NANF Hollow-Core Fibre ring (3.17 μs local net RTT, 48.2 μs fixed fibre E2E, 143.2 μs wireless E2E, 87.34% local breakout) serves telehealth, interactive education, smart-grid fault protection, and real-time building telemetry.",
+                new string[]
+                {
+                    "Local HCF+CPO: 3.17 μs net RTT · 48.2 μs fixed fibre · 143.2 μs wireless E2E",
+                    "vs Regional Cloud (75 km): 3,135 μs net · 6.34 ms fibre · 7.64 ms wireless",
+                    "87.34% local breakout · 70.1× SDN shifting vs EN 253 pumping + loss"
+                },
+                delegate(SimResult sim)
+                {
+                    return new List<KeyValuePair<string, string>>
+                    {
+                        Kv("Active Wireless E2E RTT", Fmt("{0:F1} μs (3.17 μs net)", sim.Optical.ActiveLocalE2eRttUs)),
+                        Kv("Fixed Fibre E2E RTT", Fmt("{0:F1} μs", sim.Optical.LocalFixedFibreE2eUs)),
+                        Kv("WAN Energy Saved", Fmt("{0:F0} MWh_e/yr", sim.Optical.WanPowerSavedMWhYr))
                     };
                 }
             );

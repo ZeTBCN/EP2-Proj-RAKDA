@@ -19,10 +19,10 @@ jobs:
       - name: Syntax check all JS/MJS files
         run: |
           node --check \
-            docs/src/physics.js docs/src/scene.js docs/src/district.js docs/src/vaults.js docs/src/flows.js docs/src/ui.js docs/src/main.js \
-            docs/serve.mjs docs/tests/physics.test.mjs \
-            sim/src/physics.js sim/src/scene.js sim/src/district.js sim/src/vaults.js sim/src/flows.js sim/src/ui.js sim/src/main.js \
-            sim/serve.mjs sim/tests/physics.test.mjs sim/scripts/check-sync.mjs
+            docs/src/physics.js docs/src/materials.js docs/src/scene.js docs/src/district.js docs/src/interiors.js docs/src/flows.js docs/src/filtration.js docs/src/vaults.js docs/src/microchip.js docs/src/diagram2d.js docs/src/ui.js docs/src/main.js \
+            docs/serve.mjs docs/tests/physics.test.mjs docs/tests/e2e.mjs \
+            sim/src/physics.js sim/src/materials.js sim/src/scene.js sim/src/district.js sim/src/interiors.js sim/src/flows.js sim/src/filtration.js sim/src/vaults.js sim/src/microchip.js sim/src/diagram2d.js sim/src/ui.js sim/src/main.js \
+            sim/serve.mjs sim/tests/physics.test.mjs sim/tests/e2e.mjs sim/scripts/check-sync.mjs
 
       - name: Run docs physics tests
         run: node --test docs/tests/physics.test.mjs

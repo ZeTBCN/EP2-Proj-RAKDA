@@ -1,34 +1,16 @@
 import * as THREE from 'three';
+import { CONSTANTS } from './physics.js';
+import { createMaterialLibrary } from './materials.js';
 import { WORLD_LAYOUT } from './scene.js';
 
-function tagInspectable(obj, key) {
-  obj.userData.inspectKey = key;
-  return obj;
-}
-
-function isNearVaultPlaza(x, z, minClear = 8.4) {
-  const vaults = WORLD_LAYOUT.VAULT_POSITIONS;
-  const minSq = minClear * minClear;
-  for (let i = 0; i < vaults.length; i++) {
-    const dx = x - vaults[i].x;
-    const dz = z - vaults[i].z;
-    if (dx * dx + dz * dz < minSq) return true;
-  }
-  return false;
-}
-
-function isNearRoadOrPark(r, angle) {
-  if (Math.abs(r - 16) < 2.95 || Math.abs(r - 38) < 3.15) return true;
-  const vaults = WORLD_LAYOUT.VAULT_POSITIONS;
-  for (let i = 0; i < vaults.length; i++) {
-    let diff = Math.abs(angle - vaults[i].angle);
-    if (diff > Math.PI) diff = Math.PI * 2 - diff;
-    if (diff < 0.115) return true;
-  }
-  const normA = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-  if ((normA > 0.40 && normA < 0.74) || (normA > 3.53 && normA < 3.87)) return true;
-  return false;
-}
+// Module-level reusable scratch objects (ZERO per-frame heap allocations in update())
+const SCRATCH_DUMMY = new THREE.Object3D();
+const SCRATCH_COLOR = new THREE.Color();
+const HEAT_LOW = new THREE.Color(0x0ea5e9);
+const HEAT_MID = new THREE.Color(0xf59e0b);
+const HEAT_HIGH = new THREE.Color(0xff3b14);
+const SCRATCH_HEAT = new THREE.Color();
+const SCRATCH_ZONE_HEAT = new THREE.Color();
 
 function seededRand(seed) {
   let s = seed >>> 0;
@@ -38,15 +20,14 @@ function seededRand(seed) {
   };
 }
 
-function configureTexture(canvas, { srgb = true, repeatX = 1, repeatY = 1, anisotropy = 4 } = {}) {
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = anisotropy;
-  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  tex.needsUpdate = true;
-  return tex;
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function tagPickable(obj, key) {
+  obj.userData.subsystem = key;
+  obj.userData.inspectKey = key;
+  return obj;
 }
 
 // Merge multiple static local-space primitives into a single BufferGeometry to minimize draw calls
@@ -106,7 +87,45 @@ function mergeStaticGeometries(entries) {
   return merged;
 }
 
-// --- PROCEDURAL ARCHITECTURAL CANVAS TEXTURES (all <= 256x256 for snappy startup) ---
+function createGabledRoofGeometry(w, d, ridgeH) {
+  const halfW = w * 0.54;
+  const shape = new THREE.Shape();
+  shape.moveTo(-halfW, 0);
+  shape.lineTo(halfW, 0);
+  shape.lineTo(0, ridgeH);
+  shape.closePath();
+
+  const extrudeLen = d * 1.08;
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: extrudeLen,
+    bevelEnabled: false,
+    steps: 1,
+  });
+  geom.translate(0, 0, -extrudeLen / 2);
+  geom.computeVertexNormals();
+  return geom;
+}
+
+function createCanvasTexture(canvas, { srgb = true, repeatX = 1, repeatY = 1, anisotropy = 4 } = {}) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = anisotropy;
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeCanvas(w, h) {
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  }
+  return null;
+}
 
 function createFacadeTextureSet({
   cols = 6,
@@ -116,29 +135,27 @@ function createFacadeTextureSet({
   finColor = '#6b513a',
   glassTop = '#2a4365',
   glassBot = '#15263d',
-  litChance = 0.62,
+  litChance = 0.60,
   seed = 101,
   groundRetail = true,
   balconyLines = true,
-} = {}) {
+} = {}, trackTex) {
   const w = 256;
   const h = 256;
+  const albedoCanvas = makeCanvas(w, h);
+  const emissiveCanvas = makeCanvas(w, h);
+  const roughCanvas = makeCanvas(w, h);
+  if (!albedoCanvas || !emissiveCanvas || !roughCanvas) {
+    return { map: null, emissiveMap: null, roughnessMap: null };
+  }
+
   const rng = seededRand(seed);
-
-  const albedoCanvas = document.createElement('canvas');
-  albedoCanvas.width = w;
-  albedoCanvas.height = h;
   const actx = albedoCanvas.getContext('2d');
-
-  const emissiveCanvas = document.createElement('canvas');
-  emissiveCanvas.width = w;
-  emissiveCanvas.height = h;
   const ectx = emissiveCanvas.getContext('2d');
-
-  const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = w;
-  roughCanvas.height = h;
   const rctx = roughCanvas.getContext('2d');
+  if (!actx || !ectx || !rctx) {
+    return { map: null, emissiveMap: null, roughnessMap: null };
+  }
 
   actx.fillStyle = wallBase;
   actx.fillRect(0, 0, w, h);
@@ -146,13 +163,15 @@ function createFacadeTextureSet({
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, w, h);
 
-  rctx.fillStyle = '#cdcdcd';
+  rctx.fillStyle = '#d0d0d0';
   rctx.fillRect(0, 0, w, h);
 
-  for (let i = 0; i < 64; i++) {
+  // Subtle architectural masonry / plaster micro-grain
+  for (let i = 0; i < 96; i++) {
     const gx = Math.floor(rng() * w);
+    const gy = Math.floor(rng() * h);
     actx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.045)';
-    actx.fillRect(gx, 0, 2, h);
+    actx.fillRect(gx, gy, 3, 10);
   }
 
   const cellW = w / cols;
@@ -189,7 +208,7 @@ function createFacadeTextureSet({
       actx.fillStyle = gGrad;
       actx.fillRect(winX, winY, winW, winH);
 
-      rctx.fillStyle = '#202020';
+      rctx.fillStyle = '#1e1e1e';
       rctx.fillRect(winX, winY, winW, winH);
 
       actx.fillStyle = '#1f2937';
@@ -199,7 +218,7 @@ function createFacadeTextureSet({
       actx.fillRect(x0, y0 + cellH * 0.22, Math.max(2, cellW * 0.08), cellH * 0.78);
 
       const litRoll = rng();
-      if (litRoll < litChance || (isGround && litRoll < 0.8)) {
+      if (litRoll < litChance || (isGround && litRoll < 0.78)) {
         const tone = warmPalette[Math.floor(rng() * warmPalette.length)];
         const wGrad = ectx.createLinearGradient(0, winY, 0, winY + winH);
         wGrad.addColorStop(0, tone);
@@ -214,206 +233,19 @@ function createFacadeTextureSet({
   }
 
   return {
-    map: configureTexture(albedoCanvas, { srgb: true }),
-    emissiveMap: configureTexture(emissiveCanvas, { srgb: true }),
-    roughnessMap: configureTexture(roughCanvas, { srgb: false }),
+    map: trackTex(createCanvasTexture(albedoCanvas, { srgb: true })),
+    emissiveMap: trackTex(createCanvasTexture(emissiveCanvas, { srgb: true })),
+    roughnessMap: trackTex(createCanvasTexture(roughCanvas, { srgb: false })),
   };
 }
 
-function createRoofMembraneTexture(baseHex = '#94a3b8', seed = 202) {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d');
-  const rng = seededRand(seed);
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 128, 128);
-  ctx.strokeStyle = 'rgba(15,23,42,0.16)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i <= 128; i += 32) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i, 128);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, i);
-    ctx.lineTo(128, i);
-    ctx.stroke();
-  }
-  for (let i = 0; i < 320; i++) {
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
-    ctx.fillRect(rng() * 128, rng() * 128, 2, 2);
-  }
-  return configureTexture(c, { srgb: true });
-}
-
-function createSlateRoofTexture() {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d');
-  const rng = seededRand(303);
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(0, 0, 128, 128);
-  const rows = 8;
-  const rowH = 128 / rows;
-  for (let r = 0; r < rows; r++) {
-    const shade = 64 + Math.floor(rng() * 20);
-    ctx.fillStyle = `rgb(${shade}, ${shade + 12}, ${shade + 24})`;
-    ctx.fillRect(0, r * rowH, 128, rowH - 1);
-    ctx.fillStyle = 'rgba(15,23,42,0.35)';
-    ctx.fillRect(0, (r + 1) * rowH - 1.5, 128, 1.5);
-  }
-  ctx.strokeStyle = 'rgba(203,213,225,0.18)';
-  ctx.lineWidth = 1.5;
-  for (let x = 16; x < 128; x += 16) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 128);
-    ctx.stroke();
-  }
-  return configureTexture(c, { srgb: true });
-}
-
-function createSolarPVTexture() {
-  const w = 256;
-  const h = 256;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#091533';
-  ctx.fillRect(5, 5, w - 10, h - 10);
-
-  const cols = 6;
-  const rows = 4;
-  const pad = 6;
-  const cw = (w - pad * 2) / cols;
-  const ch = (h - pad * 2) / rows;
-
-  for (let r = 0; r < rows; r++) {
-    for (let col = 0; col < cols; col++) {
-      const x = pad + col * cw + 1.5;
-      const y = pad + r * ch + 1.5;
-      const cellW = cw - 3;
-      const cellH = ch - 3;
-
-      const grad = ctx.createLinearGradient(x, y, x + cellW, y + cellH);
-      grad.addColorStop(0, '#0f2557');
-      grad.addColorStop(0.45, '#173882');
-      grad.addColorStop(1, '#0b1b42');
-      ctx.fillStyle = grad;
-      ctx.fillRect(x, y, cellW, cellH);
-
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.22)';
-      ctx.lineWidth = 0.7;
-      for (let fy = y + 6; fy < y + cellH - 3; fy += 6) {
-        ctx.beginPath();
-        ctx.moveTo(x, fy);
-        ctx.lineTo(x + cellW, fy);
-        ctx.stroke();
-      }
-
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.82)';
-      ctx.fillRect(x + cellW * 0.30, y, 1.4, cellH);
-      ctx.fillRect(x + cellW * 0.70, y, 1.4, cellH);
-
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(x - 1, y - 1, 2.5, 2.5);
-    }
-  }
-
-  return configureTexture(c, { srgb: true });
-}
-
-function createRoadTexture({ withGuideway = true } = {}) {
-  const w = 256;
-  const h = 256;
-  const rng = seededRand(404);
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-
-  ctx.fillStyle = '#1b2432';
-  ctx.fillRect(0, 0, w, h);
-
-  for (let i = 0; i < 1400; i++) {
-    const shade = 20 + Math.floor(rng() * 28);
-    ctx.fillStyle = `rgba(${shade}, ${shade + 8}, ${shade + 18}, 0.45)`;
-    ctx.fillRect(rng() * w, rng() * h, 2, 2);
-  }
-
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(0, 0, w, 16);
-  ctx.fillRect(0, h - 16, w, 16);
-  ctx.fillStyle = '#64748b';
-  ctx.fillRect(0, 14, w, 3);
-  ctx.fillRect(0, h - 17, w, 3);
-
-  ctx.fillStyle = 'rgba(10, 15, 25, 0.24)';
-  ctx.fillRect(0, 56, w, 46);
-  ctx.fillRect(0, h - 102, w, 46);
-
-  ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
-  for (let x = 12; x < w; x += 64) {
-    ctx.fillRect(x, h / 2 - 2.5, 34, 5);
-  }
-
-  if (withGuideway) {
-    ctx.fillStyle = 'rgba(34, 211, 238, 0.55)';
-    ctx.fillRect(0, 32, w, 3);
-    ctx.fillRect(0, h - 35, w, 3);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.42)';
-    for (let x = 8; x < w; x += 32) {
-      ctx.fillRect(x, 76, 10, 2);
-      ctx.fillRect(x, h - 78, 10, 2);
-    }
-  }
-
-  return configureTexture(c, { srgb: true });
-}
-
-function createPlazaStoneTexture() {
-  const w = 256;
-  const h = 256;
-  const rng = seededRand(505);
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(0, 0, w, h);
-
-  const tiles = 8;
-  const step = w / tiles;
-  for (let r = 0; r < tiles; r++) {
-    const offset = (r % 2) * (step * 0.5);
-    for (let col = -1; col <= tiles; col++) {
-      const v = 78 + Math.floor(rng() * 24);
-      ctx.fillStyle = `rgb(${v + 4}, ${v + 10}, ${v + 18})`;
-      ctx.fillRect(col * step + offset + 1.5, r * step + 1.5, step - 3, step - 3);
-    }
-  }
-
-  ctx.strokeStyle = 'rgba(226,232,240,0.16)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(4, 4, w - 8, h - 8);
-
-  return configureTexture(c, { srgb: true, repeatX: 3, repeatY: 3 });
-}
-
-function createBessContainerTexture() {
+function createBessContainerTexture(trackTex) {
   const w = 256;
   const h = 128;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
+  const c = makeCanvas(w, h);
+  if (!c) return null;
   const ctx = c.getContext('2d');
+  if (!ctx) return null;
 
   ctx.fillStyle = '#253347';
   ctx.fillRect(0, 0, w, h);
@@ -441,367 +273,455 @@ function createBessContainerTexture() {
   ctx.fillStyle = '#f59e0b';
   ctx.fillRect(0, h - 16, w, 3);
 
-  return configureTexture(c, { srgb: true });
+  return trackTex(createCanvasTexture(c, { srgb: true }));
 }
 
-function createPolarRingGeometry(innerR, outerR, thetaSegments, repeatU) {
-  const geom = new THREE.RingGeometry(innerR, outerR, thetaSegments, 1);
-  const uv = geom.attributes.uv;
-  for (let j = 0; j <= 1; j++) {
-    for (let i = 0; i <= thetaSegments; i++) {
-      const idx = j * (thetaSegments + 1) + i;
-      uv.setXY(idx, (i / thetaSegments) * repeatU, j);
-    }
+function aabbIntersects(ax0, ax1, az0, az1, bx0, bx1, bz0, bz1) {
+  return ax0 < bx1 && ax1 > bx0 && az0 < bz1 && az1 > bz0;
+}
+
+export function createDistrict(scene, mats = null, layout = WORLD_LAYOUT) {
+  let disposed = false;
+
+  const localGeometries = [];
+  const localMaterials = [];
+  const localTextures = [];
+
+  const trackGeom = (g) => {
+    if (g) localGeometries.push(g);
+    return g;
+  };
+  const trackMat = (m) => {
+    if (m) localMaterials.push(m);
+    return m;
+  };
+  const trackTex = (t) => {
+    if (t) localTextures.push(t);
+    return t;
+  };
+
+  let ownsMatLib = false;
+  let matLib = mats;
+  if (!matLib || !matLib.materials) {
+    matLib = createMaterialLibrary();
+    ownsMatLib = true;
   }
-  uv.needsUpdate = true;
-  return geom;
-}
+  const M = matLib.materials;
+  const T = matLib.textures || {};
 
-function createGabledRoofGeometry(w, d, ridgeH) {
-  const halfW = w * 0.56;
-  const shape = new THREE.Shape();
-  shape.moveTo(-halfW, 0);
-  shape.lineTo(halfW, 0);
-  shape.lineTo(0, ridgeH);
-  shape.closePath();
-
-  const extrudeLen = d * 1.12;
-  const geom = new THREE.ExtrudeGeometry(shape, {
-    depth: extrudeLen,
-    bevelEnabled: false,
-    steps: 1,
-  });
-  geom.translate(0, 0, -extrudeLen / 2);
-  geom.computeVertexNormals();
-  return geom;
-}
-
-// Module-level reusable scratch objects (ZERO per-frame allocations in update())
-const SCRATCH_DUMMY = new THREE.Object3D();
-const SCRATCH_COLOR = new THREE.Color();
-const HEAT_LOW = new THREE.Color(0x0ea5e9);
-const HEAT_MID = new THREE.Color(0xf59e0b);
-const HEAT_HIGH = new THREE.Color(0xff3b14);
-const SCRATCH_HEAT = new THREE.Color();
-const SCRATCH_ZONE_HEAT = new THREE.Color();
-const ZONE_WEIGHTS = [0.24, 0.22, 0.20, 0.18, 0.16];
-
-export function createDistrict(scene) {
   const group = new THREE.Group();
   group.name = 'surface_layer';
   scene.add(group);
 
+  const pickables = [];
+  const registerPickable = (obj, key) => {
+    tagPickable(obj, key);
+    pickables.push(obj);
+    return obj;
+  };
+
   let heatmapVisible = false;
+  let internalElapsed = 0;
 
-  // --- SHARED PROCEDURAL TEXTURES ---
-  const midRiseTex = createFacadeTextureSet({
-    cols: 6,
-    rows: 7,
-    wallBase: '#d9d2c5',
-    spandrel: '#8c6d4e',
-    finColor: '#6d5239',
-    glassTop: '#2c4a70',
-    glassBot: '#14243b',
-    litChance: 0.64,
-    seed: 11,
-  });
-  const lowRiseTex = createFacadeTextureSet({
-    cols: 5,
-    rows: 5,
-    wallBase: '#cfd6dc',
-    spandrel: '#7c6552',
-    finColor: '#5c4a3a',
-    glassTop: '#284566',
-    glassBot: '#15253a',
-    litChance: 0.60,
-    seed: 22,
-  });
-  const townTex = createFacadeTextureSet({
-    cols: 4,
-    rows: 3,
-    wallBase: '#c7b8a8',
-    spandrel: '#7d5a47',
-    finColor: '#5e4437',
-    glassTop: '#2a405c',
-    glassBot: '#162538',
-    litChance: 0.58,
-    seed: 33,
-    groundRetail: false,
-    balconyLines: false,
-  });
-  const detachedTex = createFacadeTextureSet({
-    cols: 3,
-    rows: 2,
-    wallBase: '#ddd8ce',
-    spandrel: '#96775a',
-    finColor: '#755c44',
-    glassTop: '#2d4b6e',
-    glassBot: '#182b42',
-    litChance: 0.56,
-    seed: 44,
-    groundRetail: false,
-    balconyLines: false,
-  });
-  const civicTex = createFacadeTextureSet({
-    cols: 7,
-    rows: 4,
-    wallBase: '#cbd5e1',
-    spandrel: '#8b6e52',
-    finColor: '#475569',
-    glassTop: '#38bdf8',
-    glassBot: '#1e3a5f',
-    litChance: 0.72,
-    seed: 55,
-    groundRetail: true,
-    balconyLines: true,
-  });
-
-  const roofMembraneTex = createRoofMembraneTexture('#9ca8b8', 71);
-  const slateRoofTex = createSlateRoofTexture();
-  const pvTex = createSolarPVTexture();
-  const ringRoadTex = createRoadTexture({ withGuideway: true });
-  const spokeRoadTex = createRoadTexture({ withGuideway: false });
-  spokeRoadTex.repeat.set(10, 1);
-  const plazaStoneTex = createPlazaStoneTexture();
-  const bessTex = createBessContainerTexture();
-
-  const vaults = WORLD_LAYOUT.VAULT_POSITIONS;
+  const vaults = layout.VAULT_POSITIONS;
   const vaultCount = vaults.length;
+  const superblocks = layout.SUPERBLOCKS;
+  const blockMap = new Map();
+  for (let i = 0; i < superblocks.length; i++) {
+    blockMap.set(superblocks[i].id, superblocks[i]);
+  }
 
-  // --- 1. CONCENTRIC & RADIAL TRANSIT AVENUES + MERGED AUTONOMOUS GUIDEWAYS ---
-  const ringRoadMat = new THREE.MeshStandardMaterial({
-    map: ringRoadTex,
-    roughness: 0.78,
-    metalness: 0.08,
-  });
-  const spokeRoadMat = new THREE.MeshStandardMaterial({
-    map: spokeRoadTex,
-    roughness: 0.80,
-    metalness: 0.08,
-  });
+  // Shared lightweight materials for markings, cycle tracks, water & animated indicators
+  const laneMarkMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.72,
+      metalness: 0.04,
+    })
+  );
+  const cycleLaneMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x0f766e,
+      roughness: 0.68,
+      metalness: 0.06,
+    })
+  );
+  const swaleVegMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x2b6e47,
+      map: T.sedumRoofMap || null,
+      bumpMap: T.sedumRoofBump || null,
+      bumpScale: 0.04,
+      roughness: 0.90,
+      metalness: 0.02,
+    })
+  );
+  const waterReflectMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x0e7490,
+      emissive: 0x083344,
+      emissiveIntensity: 0.16,
+      roughness: 0.06,
+      metalness: 0.18,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      transparent: true,
+      opacity: 0.88,
+    })
+  );
+  const sportsCourtMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x1d4ed8,
+      roughness: 0.76,
+      metalness: 0.05,
+    })
+  );
+  const darkMetalMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.48,
+      metalness: 0.68,
+    })
+  );
+  const bollardGlowMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffedd5,
+      emissive: 0xffb347,
+      emissiveIntensity: 0.85,
+      roughness: 0.22,
+    })
+  );
 
-  const ringRoadsGeom = mergeStaticGeometries([
-    { geom: createPolarRingGeometry(14.3, 17.7, 96, 14), rot: [-Math.PI / 2, 0, 0] },
-    { geom: createPolarRingGeometry(36.2, 39.8, 128, 30), rot: [-Math.PI / 2, 0, 0] },
-  ]);
-  const ringRoadsMesh = new THREE.Mesh(ringRoadsGeom, ringRoadMat);
-  ringRoadsMesh.position.y = 0.052;
-  ringRoadsMesh.receiveShadow = true;
-  group.add(ringRoadsMesh);
+  // =========================================================================
+  // 1. 3x3 TRANSPORT NETWORK, GREENWAYS, CYCLE LANES & BIORETENTION SWALES
+  // =========================================================================
+  const halfX = layout.GRID_HALF_X; // 75
+  const halfZ = layout.GRID_HALF_Z; // 60
+  const perimW = layout.PERIMETER_WIDTH; // 5
+  const innerX = halfX - perimW; // 70
+  const innerZ = halfZ - perimW; // 55
 
-  // Merge all 4 glowing cyan autonomous guideway rails into 1 draw call
-  const guidewayMat = new THREE.MeshStandardMaterial({
-    color: 0x22d3ee,
-    emissive: 0x06b6d4,
-    emissiveIntensity: 0.95,
-    roughness: 0.25,
-    metalness: 0.4,
-    transparent: true,
-    opacity: 0.82,
-  });
-  const guidewayEntries = [];
-  for (const ringR of [16, 38]) {
-    const laneOffset = ringR === 16 ? 0.85 : 0.95;
-    for (const delta of [-laneOffset, laneOffset]) {
-      guidewayEntries.push({
-        geom: new THREE.RingGeometry(ringR + delta - 0.06, ringR + delta + 0.06, 112),
-        rot: [-Math.PI / 2, 0, 0],
+  // Perimeter arterial roadways (asphalt)
+  const asphaltEntries = [
+    // Perimeter ring: North, South, West, East
+    { geom: new THREE.BoxGeometry(layout.WORLD_WIDTH, 0.05, perimW), pos: [0, 0.025, -(innerZ + perimW * 0.5)] },
+    { geom: new THREE.BoxGeometry(layout.WORLD_WIDTH, 0.05, perimW), pos: [0, 0.025, innerZ + perimW * 0.5] },
+    { geom: new THREE.BoxGeometry(perimW, 0.05, innerZ * 2), pos: [-(innerX + perimW * 0.5), 0.025, 0] },
+    { geom: new THREE.BoxGeometry(perimW, 0.05, innerZ * 2), pos: [innerX + perimW * 0.5, 0.025, 0] },
+    // Interior avenue central car-free transit/emergency spine (width 1.4 at x = +-24, z = +-19)
+    { geom: new THREE.BoxGeometry(1.4, 0.052, innerZ * 2), pos: [-24, 0.026, 0] },
+    { geom: new THREE.BoxGeometry(1.4, 0.052, innerZ * 2), pos: [24, 0.026, 0] },
+    { geom: new THREE.BoxGeometry(innerX * 2, 0.052, 1.4), pos: [0, 0.026, -19] },
+    { geom: new THREE.BoxGeometry(innerX * 2, 0.052, 1.4), pos: [0, 0.026, 19] },
+  ];
+  const roadAsphaltMesh = new THREE.Mesh(trackGeom(mergeStaticGeometries(asphaltEntries)), M.asphalt);
+  roadAsphaltMesh.receiveShadow = true;
+  group.add(roadAsphaltMesh);
+
+  // Permeable plazaPaver pedestrian promenades flanking the 4 interior car-free avenues
+  const avenueWalkEntries = [];
+  for (const ax of [-24, 24]) {
+    for (const side of [-1, 1]) {
+      avenueWalkEntries.push({
+        geom: new THREE.BoxGeometry(0.90, 0.056, innerZ * 2),
+        pos: [ax + side * 1.55, 0.028, 0],
       });
     }
   }
-  const guidewayMesh = new THREE.Mesh(mergeStaticGeometries(guidewayEntries), guidewayMat);
-  guidewayMesh.position.y = 0.062;
-  group.add(guidewayMesh);
-
-  // 5 Radial Boulevards batched into 1 InstancedMesh
-  const spokeLen = WORLD_LAYOUT.DISTRICT_RADIUS - 12.6;
-  const midR = 12.6 + spokeLen * 0.5;
-  const spokeMesh = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(spokeLen, 2.9),
-    spokeRoadMat,
-    vaultCount
-  );
-  spokeMesh.receiveShadow = true;
-  for (let i = 0; i < vaultCount; i++) {
-    const vp = vaults[i];
-    SCRATCH_DUMMY.position.set(Math.cos(vp.angle) * midR, 0.042, Math.sin(vp.angle) * midR);
-    SCRATCH_DUMMY.rotation.set(-Math.PI / 2, 0, -vp.angle);
-    SCRATCH_DUMMY.scale.set(1, 1, 1);
-    SCRATCH_DUMMY.updateMatrix();
-    spokeMesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+  for (const az of [-19, 19]) {
+    for (const side of [-1, 1]) {
+      for (const segX of [-48, 0, 48]) {
+        avenueWalkEntries.push({
+          geom: new THREE.BoxGeometry(44.0, 0.056, 0.90),
+          pos: [segX, 0.028, az + side * 1.55],
+        });
+      }
+    }
   }
-  spokeMesh.instanceMatrix.needsUpdate = true;
-  group.add(spokeMesh);
+  const avenueWalkMesh = new THREE.Mesh(trackGeom(mergeStaticGeometries(avenueWalkEntries)), M.plazaPaver);
+  avenueWalkMesh.receiveShadow = true;
+  group.add(avenueWalkMesh);
 
-  // --- 2. FIVE PUBLIC CIVIC PLAZAS (BATCHED ACROSS ALL 5 VAULTS -> 17 DRAW CALLS TOTAL) ---
-  const plazaStoneMat = new THREE.MeshStandardMaterial({
-    map: plazaStoneTex,
-    color: 0xcbd5e1,
-    roughness: 0.72,
-    metalness: 0.12,
-  });
-  const plazaTrimMat = new THREE.MeshStandardMaterial({
-    color: 0x334155,
-    roughness: 0.55,
-    metalness: 0.35,
-  });
-  const oculusGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x38bdf8,
-    roughness: 0.08,
-    metalness: 0.05,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
-    transparent: true,
-    opacity: 0.34,
-  });
-  const pavilionGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x7dd3fc,
-    roughness: 0.10,
-    metalness: 0.12,
-    clearcoat: 1.0,
-    transparent: true,
-    opacity: 0.28,
-    side: THREE.DoubleSide,
-  });
-  const pavilionRibMat = new THREE.MeshStandardMaterial({
-    color: 0xd6d3d1,
-    roughness: 0.38,
-    metalness: 0.65,
-  });
-  const benchTimberMat = new THREE.MeshStandardMaterial({
-    color: 0x9a6b43,
-    roughness: 0.72,
-    metalness: 0.08,
-  });
-  const bollardBodyMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    roughness: 0.45,
-    metalness: 0.65,
-  });
-  const bollardGlowMat = new THREE.MeshStandardMaterial({
-    color: 0xffedd5,
-    emissive: 0xffb347,
-    emissiveIntensity: 0.9,
-    roughness: 0.2,
-  });
-  const plazaOculusRingMat = new THREE.MeshStandardMaterial({
-    color: 0x22d3ee,
-    emissive: 0x06b6d4,
-    emissiveIntensity: 1.05,
-    roughness: 0.25,
-  });
+  // Segregated Cycle Tracks (inner edge of perimeter boulevard + flanking interior transit spine)
+  const cycleEntries = [
+    // Perimeter inner edge 2-way cycle ring
+    { geom: new THREE.BoxGeometry(innerX * 2 + 1.2, 0.058, 0.65), pos: [0, 0.029, -(innerZ + 0.55)] },
+    { geom: new THREE.BoxGeometry(innerX * 2 + 1.2, 0.058, 0.65), pos: [0, 0.029, innerZ + 0.55] },
+    { geom: new THREE.BoxGeometry(0.65, 0.058, innerZ * 2 + 0.6), pos: [-(innerX + 0.55), 0.029, 0] },
+    { geom: new THREE.BoxGeometry(0.65, 0.058, innerZ * 2 + 0.6), pos: [innerX + 0.55, 0.029, 0] },
+    // Interior avenue cycle lanes
+    { geom: new THREE.BoxGeometry(0.42, 0.058, innerZ * 2), pos: [-24 - 0.92, 0.029, 0] },
+    { geom: new THREE.BoxGeometry(0.42, 0.058, innerZ * 2), pos: [-24 + 0.92, 0.029, 0] },
+    { geom: new THREE.BoxGeometry(0.42, 0.058, innerZ * 2), pos: [24 - 0.92, 0.029, 0] },
+    { geom: new THREE.BoxGeometry(0.42, 0.058, innerZ * 2), pos: [24 + 0.92, 0.029, 0] },
+  ];
+  for (const az of [-19, 19]) {
+    for (const segX of [-48, 0, 48]) {
+      cycleEntries.push(
+        { geom: new THREE.BoxGeometry(44.0, 0.058, 0.42), pos: [segX, 0.029, az - 0.92] },
+        { geom: new THREE.BoxGeometry(44.0, 0.058, 0.42), pos: [segX, 0.029, az + 0.92] }
+      );
+    }
+  }
+  const cycleMesh = new THREE.Mesh(trackGeom(mergeStaticGeometries(cycleEntries)), cycleLaneMat);
+  cycleMesh.receiveShadow = true;
+  group.add(cycleMesh);
 
-  const plazasGroup = tagInspectable(new THREE.Group(), 'civic_plaza');
-  plazasGroup.position.y = 0.06;
+  // Perimeter Planted Medians + Bioretention Swales along interior avenues
+  const medianSwaleEntries = [];
+  for (const xSeg of [-48, 0, 48]) {
+    medianSwaleEntries.push(
+      { geom: new THREE.BoxGeometry(36, 0.075, 0.72), pos: [xSeg, 0.038, -57.5] },
+      { geom: new THREE.BoxGeometry(36, 0.075, 0.72), pos: [xSeg, 0.038, 57.5] }
+    );
+  }
+  for (const zSeg of [-38, 0, 38]) {
+    medianSwaleEntries.push(
+      { geom: new THREE.BoxGeometry(0.72, 0.075, 26), pos: [-72.5, 0.038, zSeg] },
+      { geom: new THREE.BoxGeometry(0.72, 0.075, 26), pos: [72.5, 0.038, zSeg] }
+    );
+  }
+  // Vegetated bioretention swales flanking interior greenways (between cycle lanes & footpaths, clear of intersections)
+  for (const ax of [-24, 24]) {
+    for (const zBand of [
+      [-53, -23],
+      [-15, 15],
+      [23, 53],
+    ]) {
+      const len = zBand[1] - zBand[0];
+      const cz = (zBand[0] + zBand[1]) * 0.5;
+      medianSwaleEntries.push(
+        { geom: new THREE.BoxGeometry(0.38, 0.065, len), pos: [ax - 1.32, 0.032, cz] },
+        { geom: new THREE.BoxGeometry(0.38, 0.065, len), pos: [ax + 1.32, 0.032, cz] }
+      );
+    }
+  }
+  for (const az of [-19, 19]) {
+    for (const xBand of [
+      [-68, -28],
+      [-20, 20],
+      [28, 68],
+    ]) {
+      const len = xBand[1] - xBand[0];
+      const cx = (xBand[0] + xBand[1]) * 0.5;
+      medianSwaleEntries.push(
+        { geom: new THREE.BoxGeometry(len, 0.065, 0.38), pos: [cx, 0.032, az - 1.32] },
+        { geom: new THREE.BoxGeometry(len, 0.065, 0.38), pos: [cx, 0.032, az + 1.32] }
+      );
+    }
+  }
+  const swaleMesh = new THREE.Mesh(trackGeom(mergeStaticGeometries(medianSwaleEntries)), swaleVegMat);
+  swaleMesh.receiveShadow = true;
+  group.add(swaleMesh);
+
+  // Dashed lane markings on perimeter arterial boulevards & crosswalks at avenue junctions
+  const markingEntries = [];
+  for (let x = -71; x <= 71; x += 4.5) {
+    markingEntries.push(
+      { geom: new THREE.BoxGeometry(1.8, 0.012, 0.14), pos: [x, 0.056, -56.4] },
+      { geom: new THREE.BoxGeometry(1.8, 0.012, 0.14), pos: [x, 0.056, -58.6] },
+      { geom: new THREE.BoxGeometry(1.8, 0.012, 0.14), pos: [x, 0.056, 56.4] },
+      { geom: new THREE.BoxGeometry(1.8, 0.012, 0.14), pos: [x, 0.056, 58.6] }
+    );
+  }
+  for (let z = -53; z <= 53; z += 4.5) {
+    markingEntries.push(
+      { geom: new THREE.BoxGeometry(0.14, 0.012, 1.8), pos: [-71.4, 0.056, z] },
+      { geom: new THREE.BoxGeometry(0.14, 0.012, 1.8), pos: [-73.6, 0.056, z] },
+      { geom: new THREE.BoxGeometry(0.14, 0.012, 1.8), pos: [71.4, 0.056, z] },
+      { geom: new THREE.BoxGeometry(0.14, 0.012, 1.8), pos: [73.6, 0.056, z] }
+    );
+  }
+  for (const jx of [-24, 24]) {
+    for (const jz of [-19, 19]) {
+      for (let s = -1.2; s <= 1.2; s += 0.6) {
+        markingEntries.push(
+          { geom: new THREE.BoxGeometry(0.24, 0.014, 0.75), pos: [jx + s, 0.058, jz - 2.3] },
+          { geom: new THREE.BoxGeometry(0.24, 0.014, 0.75), pos: [jx + s, 0.058, jz + 2.3] },
+          { geom: new THREE.BoxGeometry(0.75, 0.014, 0.24), pos: [jx - 2.3, 0.058, jz + s] },
+          { geom: new THREE.BoxGeometry(0.75, 0.014, 0.24), pos: [jx + 2.3, 0.058, jz + s] }
+        );
+      }
+    }
+  }
+  group.add(new THREE.Mesh(trackGeom(mergeStaticGeometries(markingEntries)), laneMarkMat));
+
+  // Avenue Streetlights (2 InstancedMeshes)
+  const streetLampPts = [];
+  for (const ax of [-24, 24]) {
+    for (let z = -50; z <= 50; z += 12.5) {
+      if (Math.abs(Math.abs(z) - 19) < 3.5) continue;
+      streetLampPts.push({ x: ax - 1.85, z }, { x: ax + 1.85, z });
+    }
+  }
+  for (const az of [-19, 19]) {
+    for (let x = -64; x <= 64; x += 12.8) {
+      if (Math.abs(Math.abs(x) - 24) < 3.5) continue;
+      streetLampPts.push({ x, z: az - 1.85 }, { x, z: az + 1.85 });
+    }
+  }
+  if (streetLampPts.length > 0) {
+    const poleGeom = trackGeom(new THREE.CylinderGeometry(0.04, 0.055, 1.35, 6));
+    const headGeom = trackGeom(new THREE.BoxGeometry(0.22, 0.08, 0.14));
+    const poleInst = new THREE.InstancedMesh(poleGeom, darkMetalMat, streetLampPts.length);
+    const headInst = new THREE.InstancedMesh(headGeom, bollardGlowMat, streetLampPts.length);
+    for (let i = 0; i < streetLampPts.length; i++) {
+      const lp = streetLampPts[i];
+      SCRATCH_DUMMY.rotation.set(0, 0, 0);
+      SCRATCH_DUMMY.scale.set(1, 1, 1);
+      SCRATCH_DUMMY.position.set(lp.x, 0.72, lp.z);
+      SCRATCH_DUMMY.updateMatrix();
+      poleInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+
+      SCRATCH_DUMMY.position.set(lp.x, 1.42, lp.z);
+      SCRATCH_DUMMY.updateMatrix();
+      headInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    }
+    poleInst.instanceMatrix.needsUpdate = true;
+    headInst.instanceMatrix.needsUpdate = true;
+    group.add(poleInst, headInst);
+  }
+
+  // =========================================================================
+  // 2. FIVE CAR-FREE PUBLIC CIVIC PLAZAS OVER VAULT_POSITIONS (M5-SAFE OCULUS)
+  // =========================================================================
+  const plazasGroup = new THREE.Group();
+  plazasGroup.name = 'civic_plazas';
   group.add(plazasGroup);
 
-  // Merge terraced plinths per plaza (1 geometry, 5 instances)
-  const plazaPlinthGeom = mergeStaticGeometries([
-    { geom: new THREE.CylinderGeometry(6.65, 6.95, 0.16, 40), pos: [0, 0.08, 0] },
-    { geom: new THREE.CylinderGeometry(5.6, 5.85, 0.12, 36), pos: [0, 0.20, 0] },
-  ]);
-  const plazaPlinthMesh = tagInspectable(
-    new THREE.InstancedMesh(plazaPlinthGeom, plazaStoneMat, vaultCount),
+  // Clone glazing with opacity 0.20 so M5 Level -4 vaults remain clearly visible beneath plazas
+  const plazaOculusMat = trackMat(M.glazing.clone());
+  plazaOculusMat.opacity = 0.20;
+  plazaOculusMat.depthWrite = false;
+  plazaOculusMat.transparent = true;
+
+  const baseStatusRingMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x22d3ee,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.95,
+      roughness: 0.25,
+      metalness: 0.35,
+    })
+  );
+
+  // Outer 20x16 plazaPaver apron split into 4 frame strips around central 14.4x10.4 skylight cutout
+  const apronGeom = trackGeom(
+    mergeStaticGeometries([
+      { geom: new THREE.BoxGeometry(20.0, 0.12, 2.8), pos: [0, 0.08, -6.6] },
+      { geom: new THREE.BoxGeometry(20.0, 0.12, 2.8), pos: [0, 0.08, 6.6] },
+      { geom: new THREE.BoxGeometry(2.8, 0.12, 10.4), pos: [-8.6, 0.08, 0] },
+      { geom: new THREE.BoxGeometry(2.8, 0.12, 10.4), pos: [8.6, 0.08, 0] },
+    ])
+  );
+  const apronInst = registerPickable(new THREE.InstancedMesh(apronGeom, M.plazaPaver, vaultCount), 'civic_plaza');
+  apronInst.receiveShadow = true;
+
+  // Central 14.4x10.4 GGBS concrete structural curb framing the skylight oculus
+  const curbGeom = trackGeom(
+    mergeStaticGeometries([
+      { geom: new THREE.BoxGeometry(14.8, 0.18, 0.42), pos: [0, 0.15, -5.2] },
+      { geom: new THREE.BoxGeometry(14.8, 0.18, 0.42), pos: [0, 0.15, 5.2] },
+      { geom: new THREE.BoxGeometry(0.42, 0.18, 10.0), pos: [-7.2, 0.15, 0] },
+      { geom: new THREE.BoxGeometry(0.42, 0.18, 10.0), pos: [7.2, 0.15, 0] },
+    ])
+  );
+  const curbInst = registerPickable(new THREE.InstancedMesh(curbGeom, M.ggbsConcrete, vaultCount), 'civic_plaza');
+  curbInst.castShadow = true;
+  curbInst.receiveShadow = true;
+
+  // Laminated structural skylight / oculus over vaultBounds (14.0 x 10.0)
+  const oculusGeom = trackGeom(new THREE.PlaneGeometry(14.0, 10.0));
+  oculusGeom.rotateX(-Math.PI / 2);
+  oculusGeom.translate(0, 0.17, 0);
+  const oculusInst = registerPickable(new THREE.InstancedMesh(oculusGeom, plazaOculusMat, vaultCount), 'civic_plaza');
+
+  // Timber pergolas on East (dx=+8.4) and South (dz=+6.7) plaza aprons (leaving NW [-8.2, -6.0] clear for M5 kiosk)
+  const pergolaPostEntries = [];
+  const pergolaSlatEntries = [];
+  // East pergola
+  for (const bz of [-2.4, 0, 2.4]) {
+    pergolaPostEntries.push(
+      { geom: new THREE.BoxGeometry(0.14, 1.55, 0.14), pos: [7.9, 0.90, bz] },
+      { geom: new THREE.BoxGeometry(0.14, 1.55, 0.14), pos: [9.3, 0.90, bz] }
+    );
+  }
+  for (let s = -2.8; s <= 2.8; s += 0.48) {
+    pergolaSlatEntries.push({ geom: new THREE.BoxGeometry(1.75, 0.08, 0.14), pos: [8.6, 1.70, s] });
+  }
+  // South pergola
+  for (const bx of [-2.4, 0, 2.4]) {
+    pergolaPostEntries.push(
+      { geom: new THREE.BoxGeometry(0.14, 1.55, 0.14), pos: [bx, 0.90, 5.9] },
+      { geom: new THREE.BoxGeometry(0.14, 1.55, 0.14), pos: [bx, 0.90, 7.3] }
+    );
+  }
+  for (let s = -2.8; s <= 2.8; s += 0.48) {
+    pergolaSlatEntries.push({ geom: new THREE.BoxGeometry(0.14, 0.08, 1.75), pos: [s, 1.70, 6.6] });
+  }
+  const pergolaPostsInst = registerPickable(
+    new THREE.InstancedMesh(trackGeom(mergeStaticGeometries(pergolaPostEntries)), M.brushedSteel, vaultCount),
     'civic_plaza'
   );
-  plazaPlinthMesh.receiveShadow = true;
+  pergolaPostsInst.castShadow = true;
+  const pergolaSlatsInst = registerPickable(
+    new THREE.InstancedMesh(trackGeom(mergeStaticGeometries(pergolaSlatEntries)), M.timber, vaultCount),
+    'civic_plaza'
+  );
+  pergolaSlatsInst.castShadow = true;
 
-  // Merge plaza trim (oculus curb + 4 bench bases) per plaza -> 5 instances
-  const plazaTrimEntries = [
-    { geom: new THREE.TorusGeometry(2.48, 0.16, 10, 32), pos: [0, 0.30, 0], rot: [Math.PI / 2, 0, 0] },
+  // Seating benches + shallow rainwater rill + warm-LED bollards (NW corner [-8.2, -6.0] kept clear!)
+  const benchEntries = [
+    { geom: new THREE.BoxGeometry(1.9, 0.24, 0.52), pos: [2.5, 0.28, -6.6] },
+    { geom: new THREE.BoxGeometry(1.9, 0.24, 0.52), pos: [6.2, 0.28, -6.6] },
+    { geom: new THREE.BoxGeometry(0.52, 0.24, 1.9), pos: [-8.6, 0.28, 2.4] },
+    { geom: new THREE.BoxGeometry(1.9, 0.24, 0.52), pos: [5.5, 0.28, 6.6] },
   ];
-  for (let b = 0; b < 4; b++) {
-    const ba = b * (Math.PI / 2) + Math.PI / 4;
-    plazaTrimEntries.push({
-      geom: new THREE.TorusGeometry(4.35, 0.24, 8, 12, Math.PI * 0.24),
-      pos: [0, 0.36, 0],
-      rot: [Math.PI / 2, 0, ba],
-    });
-  }
-  const plazaTrimMesh = tagInspectable(
-    new THREE.InstancedMesh(mergeStaticGeometries(plazaTrimEntries), plazaTrimMat, vaultCount),
+  const benchesInst = registerPickable(
+    new THREE.InstancedMesh(trackGeom(mergeStaticGeometries(benchEntries)), M.timber, vaultCount),
     'civic_plaza'
   );
 
-  // Merge 4 curved timber bench seats per plaza -> 5 instances
-  const plazaBenchEntries = [];
-  for (let b = 0; b < 4; b++) {
-    const ba = b * (Math.PI / 2) + Math.PI / 4;
-    plazaBenchEntries.push({
-      geom: new THREE.TorusGeometry(4.35, 0.20, 8, 12, Math.PI * 0.24),
-      pos: [0, 0.48, 0],
-      rot: [Math.PI / 2, 0, ba],
-    });
-  }
-  const plazaBenchMesh = tagInspectable(
-    new THREE.InstancedMesh(mergeStaticGeometries(plazaBenchEntries), benchTimberMat, vaultCount),
-    'civic_plaza'
-  );
+  const rillGeom = trackGeom(new THREE.BoxGeometry(4.8, 0.06, 0.78));
+  rillGeom.translate(-6.3, 0.172, 6.35);
+  const rillInst = registerPickable(new THREE.InstancedMesh(rillGeom, waterReflectMat, vaultCount), 'civic_plaza');
 
-  // Oculus laminated glass disc -> 5 instances
-  const oculusGlassGeom = new THREE.CylinderGeometry(2.38, 2.38, 0.1, 28);
-  oculusGlassGeom.translate(0, 0.24, 0);
-  const plazaOculusMesh = tagInspectable(
-    new THREE.InstancedMesh(oculusGlassGeom, oculusGlassMat, vaultCount),
-    'civic_plaza'
-  );
-
-  // Pavilion skylight canopy glass (cone + cap merged) -> 5 instances
-  const pavilionGlassGeom = mergeStaticGeometries([
-    { geom: new THREE.CylinderGeometry(1.15, 2.75, 0.42, 24, 1, true), pos: [0, 1.66, 0] },
-    { geom: new THREE.CylinderGeometry(1.15, 1.15, 0.06, 20), pos: [0, 1.87, 0] },
-  ]);
-  const plazaCanopyGlassMesh = tagInspectable(
-    new THREE.InstancedMesh(pavilionGlassGeom, pavilionGlassMat, vaultCount),
-    'civic_plaza'
-  );
-
-  // Pavilion ring + 6 structural ribs merged per plaza -> 5 instances
-  const ribEntries = [
-    { geom: new THREE.TorusGeometry(2.75, 0.09, 10, 32), pos: [0, 1.48, 0], rot: [Math.PI / 2, 0, 0] },
+  const bollardCoords = [
+    [-2.5, -7.2],
+    [2.5, -7.2],
+    [7.8, -7.2],
+    [9.2, -3.4],
+    [9.2, 3.4],
+    [7.8, 7.2],
+    [-3.35, 7.2],
+    [-9.2, 2.5],
   ];
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2;
-    ribEntries.push({
-      geom: new THREE.BoxGeometry(0.11, 1.38, 0.18),
-      pos: [Math.cos(a) * 2.72, 0.88, Math.sin(a) * 2.72],
-      rot: [0, -a, -0.14],
-    });
+  const bPostEntries = [];
+  const bLampEntries = [];
+  for (let i = 0; i < bollardCoords.length; i++) {
+    const [bx, bz] = bollardCoords[i];
+    bPostEntries.push({ geom: new THREE.CylinderGeometry(0.06, 0.075, 0.58, 8), pos: [bx, 0.42, bz] });
+    bLampEntries.push({ geom: new THREE.CylinderGeometry(0.068, 0.068, 0.15, 8), pos: [bx, 0.76, bz] });
   }
-  const plazaRibsMesh = tagInspectable(
-    new THREE.InstancedMesh(mergeStaticGeometries(ribEntries), pavilionRibMat, vaultCount),
+  const plazaBollardPostInst = registerPickable(
+    new THREE.InstancedMesh(trackGeom(mergeStaticGeometries(bPostEntries)), darkMetalMat, vaultCount),
     'civic_plaza'
   );
-  plazaRibsMesh.castShadow = true;
-
-  // 8 bollard posts & 8 bollard lamps merged per plaza -> 5 instances each
-  const bollardPostEntries = [];
-  const bollardLampEntries = [];
-  for (let l = 0; l < 8; l++) {
-    const la = (l / 8) * Math.PI * 2 + Math.PI / 8;
-    const bx = Math.cos(la) * 5.85;
-    const bz = Math.sin(la) * 5.85;
-    bollardPostEntries.push({
-      geom: new THREE.CylinderGeometry(0.08, 0.10, 0.72, 8),
-      pos: [bx, 0.56, bz],
-    });
-    bollardLampEntries.push({
-      geom: new THREE.CylinderGeometry(0.085, 0.085, 0.18, 8),
-      pos: [bx, 0.96, bz],
-    });
-  }
-  const plazaBollardPostsMesh = tagInspectable(
-    new THREE.InstancedMesh(mergeStaticGeometries(bollardPostEntries), bollardBodyMat, vaultCount),
-    'civic_plaza'
-  );
-  const plazaBollardLampsMesh = tagInspectable(
-    new THREE.InstancedMesh(mergeStaticGeometries(bollardLampEntries), bollardGlowMat, vaultCount),
+  const plazaBollardLampInst = registerPickable(
+    new THREE.InstancedMesh(trackGeom(mergeStaticGeometries(bLampEntries)), bollardGlowMat, vaultCount),
     'civic_plaza'
   );
 
-  // Shared status ring geometry (5 tiny meshes for individual fault pulsing)
-  const sharedStatusRingGeom = new THREE.TorusGeometry(6.35, 0.085, 8, 44);
-  const plazaVaultRings = [];
+  // Per-vault animated status ring framing the 14.4x10.4 curb
+  const statusRingGeom = trackGeom(
+    mergeStaticGeometries([
+      { geom: new THREE.BoxGeometry(15.0, 0.06, 0.14), pos: [0, 0.25, -5.45] },
+      { geom: new THREE.BoxGeometry(15.0, 0.06, 0.14), pos: [0, 0.25, 5.45] },
+      { geom: new THREE.BoxGeometry(0.14, 0.06, 10.9), pos: [-7.45, 0.25, 0] },
+      { geom: new THREE.BoxGeometry(0.14, 0.06, 10.9), pos: [7.45, 0.25, 0] },
+    ])
+  );
+  const plazaVaultRingMats = [];
 
   for (let i = 0; i < vaultCount; i++) {
     const vp = vaults[i];
@@ -810,637 +730,989 @@ export function createDistrict(scene) {
     SCRATCH_DUMMY.scale.set(1, 1, 1);
     SCRATCH_DUMMY.updateMatrix();
 
-    plazaPlinthMesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
-    plazaTrimMesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
-    plazaBenchMesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
-    plazaOculusMesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
-    plazaCanopyGlassMesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
-    plazaRibsMesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
-    plazaBollardPostsMesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
-    plazaBollardLampsMesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    apronInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    curbInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    oculusInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    pergolaPostsInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    pergolaSlatsInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    benchesInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    rillInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    plazaBollardPostInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    plazaBollardLampInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
 
-    const statusRingMat = plazaOculusRingMat.clone();
-    const rim = tagInspectable(new THREE.Mesh(sharedStatusRingGeom, statusRingMat), 'civic_plaza');
-    rim.rotation.x = Math.PI / 2;
-    rim.position.set(vp.x, 0.18, vp.z);
-    plazasGroup.add(rim);
-    plazaVaultRings.push(statusRingMat);
+    const rMat = trackMat(baseStatusRingMat.clone());
+    const rMesh = registerPickable(new THREE.Mesh(statusRingGeom, rMat), 'civic_plaza');
+    rMesh.position.set(vp.x, 0, vp.z);
+    plazasGroup.add(rMesh);
+    plazaVaultRingMats.push(rMat);
   }
-
-  plazaPlinthMesh.instanceMatrix.needsUpdate = true;
-  plazaTrimMesh.instanceMatrix.needsUpdate = true;
-  plazaBenchMesh.instanceMatrix.needsUpdate = true;
-  plazaOculusMesh.instanceMatrix.needsUpdate = true;
-  plazaCanopyGlassMesh.instanceMatrix.needsUpdate = true;
-  plazaRibsMesh.instanceMatrix.needsUpdate = true;
-  plazaBollardPostsMesh.instanceMatrix.needsUpdate = true;
-  plazaBollardLampsMesh.instanceMatrix.needsUpdate = true;
+  apronInst.instanceMatrix.needsUpdate = true;
+  curbInst.instanceMatrix.needsUpdate = true;
+  oculusInst.instanceMatrix.needsUpdate = true;
+  pergolaPostsInst.instanceMatrix.needsUpdate = true;
+  pergolaSlatsInst.instanceMatrix.needsUpdate = true;
+  benchesInst.instanceMatrix.needsUpdate = true;
+  rillInst.instanceMatrix.needsUpdate = true;
+  plazaBollardPostInst.instanceMatrix.needsUpdate = true;
+  plazaBollardLampInst.instanceMatrix.needsUpdate = true;
 
   plazasGroup.add(
-    plazaPlinthMesh,
-    plazaTrimMesh,
-    plazaBenchMesh,
-    plazaOculusMesh,
-    plazaCanopyGlassMesh,
-    plazaRibsMesh,
-    plazaBollardPostsMesh,
-    plazaBollardLampsMesh
+    apronInst,
+    curbInst,
+    oculusInst,
+    pergolaPostsInst,
+    pergolaSlatsInst,
+    benchesInst,
+    rillInst,
+    plazaBollardPostInst,
+    plazaBollardLampInst
   );
 
-  // --- 3. CENTRAL CIVIC HUB, SCHOOLS & HEALTH CENTRE (inside r = 13) ---
-  const civicHubGroup = tagInspectable(new THREE.Group(), 'civic_hub');
-  group.add(civicHubGroup);
+  // =========================================================================
+  // 3. CIVIC ENERGY CENTRE SUPERBLOCK B10 (ENERGY_CENTRE_POS + BESS_YARD_POS)
+  //    Strictly leaves FILTRATION_POS [-45..-27, 4..16] completely open for M5
+  // =========================================================================
+  const ecPos = layout.ENERGY_CENTRE_POS; // (-36, 0, -7), 18x16
+  const ecGroup = new THREE.Group();
+  ecGroup.name = 'civic_energy_centre';
+  group.add(ecGroup);
 
-  const hubDeckGeom = mergeStaticGeometries([
-    { geom: new THREE.CylinderGeometry(13.0, 13.3, 0.16, 56), pos: [0, 0.08, 0] },
-    { geom: new THREE.CylinderGeometry(11.6, 11.9, 0.12, 48), pos: [0, 0.18, 0] },
-  ]);
-  const hubDeck = new THREE.Mesh(hubDeckGeom, plazaStoneMat);
-  hubDeck.receiveShadow = true;
-  civicHubGroup.add(hubDeck);
+  const pvRecords = []; // Collected across Energy Centre, Schools, Civic Hub, and Residential roofs
+  const FLAT_PV_TILT = 0.24;
+  const FLAT_PV_CLEARANCE = 0.04;
+  const FLAT_PV_FRAME_OFFSET = 0.052; // 0.03 panel half-thickness + 0.0192 frame half-thickness + 0.0028 clearance
+  function pushFlatPv({ x, roofTopY, z, rotY = 0, w, d, tilt = FLAT_PV_TILT }) {
+    const halfDrop = d * 0.5 * Math.sin(tilt) + 0.03 * Math.cos(tilt);
+    const py = roofTopY + FLAT_PV_CLEARANCE + halfDrop;
+    const localZ = -FLAT_PV_FRAME_OFFSET * Math.sin(tilt);
+    const sinR = Math.sin(rotY);
+    const cosR = Math.cos(rotY);
+    pvRecords.push({
+      x,
+      y: py,
+      z,
+      rotX: tilt,
+      rotY,
+      rotZ: 0,
+      w,
+      d,
+      frameX: x + localZ * sinR,
+      frameY: py - FLAT_PV_FRAME_OFFSET * Math.cos(tilt),
+      frameZ: z + localZ * cosR,
+      frameRotX: tilt,
+      frameRotZ: 0,
+      frameScaleY: 0.32,
+    });
+  }
 
-  const courtyardGreenMat = new THREE.MeshStandardMaterial({ color: 0x2f7d46, roughness: 0.88 });
-  const sedumRoofMat = new THREE.MeshStandardMaterial({ color: 0x3b8c52, roughness: 0.86 });
-  const waterReflectMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0c4a6e,
-    roughness: 0.06,
-    metalness: 0.18,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-    transparent: true,
-    opacity: 0.88,
-  });
+  // 3a. Energy Centre Compound Pad, Pipe-Rack Stub & Control/HX Hall -> 'energy_centre'
+  const ecPadGeom = trackGeom(
+    mergeStaticGeometries([
+      // Compound pad (18x16)
+      { geom: new THREE.BoxGeometry(ecPos.width, 0.14, ecPos.depth), pos: [ecPos.x, 0.07, ecPos.z] },
+      // Control & HX Hall lower concrete plinth & structural columns
+      { geom: new THREE.BoxGeometry(6.8, 1.4, 4.4), pos: [-32.2, 0.84, -7.2] },
+      { geom: new THREE.BoxGeometry(7.1, 0.24, 4.7), pos: [-32.2, 3.65, -7.2] },
+      // Pipe-rack portal bridging south edge (z = +1.0) toward Filtration Plant (z = +4.0)
+      { geom: new THREE.BoxGeometry(0.22, 1.8, 0.22), pos: [-34.2, 1.0, 0.6] },
+      { geom: new THREE.BoxGeometry(0.22, 1.8, 0.22), pos: [-31.8, 1.0, 0.6] },
+      { geom: new THREE.BoxGeometry(2.8, 0.18, 0.24), pos: [-33.0, 1.9, 0.6] },
+    ])
+  );
+  const ecConcreteMesh = registerPickable(new THREE.Mesh(ecPadGeom, M.ggbsConcrete), 'energy_centre');
+  ecConcreteMesh.castShadow = true;
+  ecConcreteMesh.receiveShadow = true;
+  ecGroup.add(ecConcreteMesh);
 
-  const courtyardLawn = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.4, 0.10, 32), courtyardGreenMat);
-  courtyardLawn.position.y = 0.28;
-  civicHubGroup.add(courtyardLawn);
+  const ecGlazeGeom = trackGeom(new THREE.BoxGeometry(6.5, 2.0, 4.1));
+  ecGlazeGeom.translate(-32.2, 2.54, -7.2);
+  const ecGlazeMesh = registerPickable(new THREE.Mesh(ecGlazeGeom, M.glazing), 'energy_centre');
+  ecGroup.add(ecGlazeMesh);
 
-  const basinRim = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.14, 10, 32), plazaTrimMat);
-  basinRim.rotation.x = Math.PI / 2;
-  basinRim.position.y = 0.36;
-  civicHubGroup.add(basinRim);
+  const ecHallFinsEntries = [];
+  for (let fx = -35.2; fx <= -29.2; fx += 1.2) {
+    ecHallFinsEntries.push(
+      { geom: new THREE.BoxGeometry(0.10, 2.1, 0.22), pos: [fx, 2.54, -5.05] },
+      { geom: new THREE.BoxGeometry(0.10, 2.1, 0.22), pos: [fx, 2.54, -9.35] }
+    );
+  }
+  const ecFinsMesh = registerPickable(
+    new THREE.Mesh(trackGeom(mergeStaticGeometries(ecHallFinsEntries)), M.timber),
+    'energy_centre'
+  );
+  ecFinsMesh.castShadow = true;
+  ecGroup.add(ecFinsMesh);
 
-  const basinWater = new THREE.Mesh(new THREE.CylinderGeometry(1.88, 1.88, 0.08, 28), waterReflectMat);
-  basinWater.position.y = 0.33;
-  civicHubGroup.add(basinWater);
+  const ecHallRoofGeom = trackGeom(new THREE.BoxGeometry(6.7, 0.14, 4.3));
+  ecHallRoofGeom.translate(-32.2, 3.84, -7.2);
+  ecGroup.add(registerPickable(new THREE.Mesh(ecHallRoofGeom, M.slatePv), 'energy_centre'));
 
-  const hubSpireRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.95, 0.07, 10, 28),
+  pushFlatPv({ x: -33.7, roofTopY: 3.91, z: -7.2, rotY: 0, w: 2.6, d: 3.4 });
+  pushFlatPv({ x: -30.7, roofTopY: 3.91, z: -7.2, rotY: 0, w: 2.6, d: 3.4 });
+
+  // 3b. 2,500 m³ Pressurised Stratified Thermal Store (91.4 MWh usable, ΔT=35 K) -> 'thermal_store'
+  const tsX = -41.0;
+  const tsZ = -10.5;
+  const tsShellEntries = [
+    // Stepped concrete foundation ring
+    { geom: new THREE.CylinderGeometry(2.25, 2.40, 0.28, 28), pos: [tsX, 0.28, tsZ] },
+    // Main pressurised tank cylinder (left slightly open in front arc for sight glass)
+    { geom: new THREE.CylinderGeometry(1.85, 1.85, 5.20, 28), pos: [tsX, 3.02, tsZ] },
+    // Domed top cap & pressure relief manifold
+    { geom: new THREE.SphereGeometry(1.85, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), pos: [tsX, 5.62, tsZ], scale: [1, 0.45, 1] },
+    { geom: new THREE.CylinderGeometry(0.24, 0.28, 0.55, 12), pos: [tsX, 6.55, tsZ] },
+    // Structural circumferential bands
+    { geom: new THREE.TorusGeometry(1.89, 0.055, 8, 28), pos: [tsX, 1.8, tsZ], rot: [Math.PI / 2, 0, 0] },
+    { geom: new THREE.TorusGeometry(1.89, 0.055, 8, 28), pos: [tsX, 3.5, tsZ], rot: [Math.PI / 2, 0, 0] },
+    { geom: new THREE.TorusGeometry(1.89, 0.055, 8, 28), pos: [tsX, 5.2, tsZ], rot: [Math.PI / 2, 0, 0] },
+  ];
+  const tsShellMesh = registerPickable(
+    new THREE.Mesh(trackGeom(mergeStaticGeometries(tsShellEntries)), M.brushedSteel),
+    'thermal_store'
+  );
+  tsShellMesh.castShadow = true;
+  tsShellMesh.receiveShadow = true;
+  ecGroup.add(tsShellMesh);
+
+  // Sight-glass column facing +X/+Z toward Energy Centre camera
+  const sightGlassGeom = trackGeom(new THREE.BoxGeometry(0.55, 4.6, 0.35));
+  const sightGlassMesh = registerPickable(new THREE.Mesh(sightGlassGeom, M.glassManifold), 'thermal_store');
+  sightGlassMesh.position.set(tsX + 1.38, 3.0, tsZ + 1.25);
+  sightGlassMesh.rotation.y = Math.PI * 0.25;
+  ecGroup.add(sightGlassMesh);
+
+  const tsHotMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0xea580c,
+      emissiveIntensity: 0.95,
+      roughness: 0.22,
+    })
+  );
+  const tsColdMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.45,
+      roughness: 0.28,
+    })
+  );
+  const tsColGeom = trackGeom(new THREE.BoxGeometry(0.40, 1.0, 0.22));
+  const tsColdCol = registerPickable(new THREE.Mesh(tsColGeom, tsColdMat), 'thermal_store');
+  tsColdCol.rotation.y = Math.PI * 0.25;
+  const tsHotCol = registerPickable(new THREE.Mesh(tsColGeom, tsHotMat), 'thermal_store');
+  tsHotCol.rotation.y = Math.PI * 0.25;
+
+  const tsMeniscusMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.4,
+      roughness: 0.18,
+    })
+  );
+  const tsMeniscus = registerPickable(
+    new THREE.Mesh(trackGeom(new THREE.TorusGeometry(1.91, 0.065, 8, 28)), tsMeniscusMat),
+    'thermal_store'
+  );
+  tsMeniscus.rotation.x = Math.PI / 2;
+  tsMeniscus.position.set(tsX, 3.0, tsZ);
+  ecGroup.add(tsColdCol, tsHotCol, tsMeniscus);
+
+  // 3c. 8.0 MW Backup Air-Source HTHP Bank (4 skids x 2 fans = 8 fans) -> 'hthp_bank'
+  const hthpBodyEntries = [];
+  const hthpHeaderEntries = [];
+  const hthpFanPositions = [];
+  const hthpFanAngles = new Float32Array(8);
+  for (let s = 0; s < 4; s++) {
+    const sx = -43.2 + s * 1.95;
+    const sz = -2.2;
+    hthpBodyEntries.push(
+      { geom: new THREE.BoxGeometry(1.55, 1.85, 2.75), pos: [sx, 1.06, sz] },
+      { geom: new THREE.CylinderGeometry(0.55, 0.60, 0.28, 14), pos: [sx, 2.08, sz - 0.68] },
+      { geom: new THREE.CylinderGeometry(0.55, 0.60, 0.28, 14), pos: [sx, 2.08, sz + 0.68] }
+    );
+    hthpHeaderEntries.push({ geom: new THREE.CylinderGeometry(0.14, 0.14, 1.8, 10), pos: [sx, 0.85, sz + 1.55], rot: [0, 0, Math.PI / 2] });
+    hthpFanPositions.push({ x: sx, y: 2.15, z: sz - 0.68 }, { x: sx, y: 2.15, z: sz + 0.68 });
+  }
+  const hthpSkidsMesh = registerPickable(
+    new THREE.Mesh(trackGeom(mergeStaticGeometries(hthpBodyEntries)), M.brushedSteel),
+    'hthp_bank'
+  );
+  hthpSkidsMesh.castShadow = true;
+  hthpSkidsMesh.receiveShadow = true;
+  ecGroup.add(hthpSkidsMesh);
+
+  const hthpCopperMesh = registerPickable(
+    new THREE.Mesh(trackGeom(mergeStaticGeometries(hthpHeaderEntries)), M.copper),
+    'hthp_bank'
+  );
+  ecGroup.add(hthpCopperMesh);
+
+  const fanBladeGeom = trackGeom(
+    mergeStaticGeometries([
+      { geom: new THREE.BoxGeometry(0.92, 0.04, 0.16), pos: [0, 0, 0] },
+      { geom: new THREE.BoxGeometry(0.16, 0.04, 0.92), pos: [0, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.14, 0.14, 0.08, 10), pos: [0, 0, 0] },
+    ])
+  );
+  const hthpFansInst = registerPickable(new THREE.InstancedMesh(fanBladeGeom, darkMetalMat, 8), 'hthp_bank');
+  ecGroup.add(hthpFansInst);
+
+  const hthpBeaconMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 1.25,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.9,
       roughness: 0.2,
     })
   );
-  hubSpireRing.rotation.x = Math.PI / 2;
-  hubSpireRing.position.y = 0.52;
-  civicHubGroup.add(hubSpireRing);
+  const hthpBeacon = registerPickable(
+    new THREE.Mesh(trackGeom(new THREE.CylinderGeometry(0.16, 0.16, 0.45, 12)), hthpBeaconMat),
+    'hthp_bank'
+  );
+  hthpBeacon.position.set(-37.35, 2.20, -2.2);
+  ecGroup.add(hthpBeacon);
 
-  const civicFacadeMat = new THREE.MeshStandardMaterial({
-    map: civicTex.map,
-    emissive: new THREE.Color(0xffcf88),
-    emissiveMap: civicTex.emissiveMap,
-    emissiveIntensity: 0.12,
-    roughnessMap: civicTex.roughnessMap,
-    roughness: 0.9,
-    metalness: 0.18,
-  });
-  const civicRoofMat = new THREE.MeshStandardMaterial({
-    map: roofMembraneTex,
-    color: 0x94a3b8,
-    roughness: 0.72,
-    metalness: 0.15,
-  });
-  const civicDarkTrimMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    roughness: 0.45,
-    metalness: 0.5,
-  });
-  const civicBoxMats = [
-    civicFacadeMat,
-    civicFacadeMat,
-    civicRoofMat,
-    civicDarkTrimMat,
-    civicFacadeMat,
-    civicFacadeMat,
-  ];
+  // 3d. 0.4 MW PFAS-Free Micro-ORC Skid -> 'micro_orc'
+  const orcX = -32.2;
+  const orcZ = -2.0;
+  const orcBodyGeom = trackGeom(
+    mergeStaticGeometries([
+      { geom: new THREE.BoxGeometry(4.2, 0.22, 2.1), pos: [orcX, 0.25, orcZ] },
+      { geom: new THREE.CylinderGeometry(0.56, 0.56, 2.8, 16), pos: [orcX - 0.5, 1.05, orcZ - 0.45], rot: [0, 0, Math.PI / 2] },
+      { geom: new THREE.BoxGeometry(1.5, 1.3, 1.6), pos: [orcX + 1.1, 1.01, orcZ + 0.1] },
+    ])
+  );
+  const orcBodyMesh = registerPickable(new THREE.Mesh(orcBodyGeom, M.brushedSteel), 'micro_orc');
+  orcBodyMesh.castShadow = true;
+  ecGroup.add(orcBodyMesh);
 
-  const civicSpecs = [
-    { x: -5.4, z: -4.2, w: 5.4, h: 3.4, d: 3.6, rotY: 0.18, upperScale: 0.72 },
-    { x: 5.3, z: -4.0, w: 5.6, h: 3.0, d: 3.5, rotY: -0.22, upperScale: 0.76 },
-    { x: -5.0, z: 4.8, w: 4.8, h: 2.8, d: 4.0, rotY: -0.15, upperScale: 0.70 },
-    { x: 5.0, z: 4.9, w: 5.0, h: 3.9, d: 3.6, rotY: 0.24, upperScale: 0.68 },
-  ];
+  const orcCopperGeom = trackGeom(new THREE.BoxGeometry(1.4, 0.85, 0.9));
+  orcCopperGeom.translate(orcX - 0.6, 0.8, orcZ + 0.48);
+  ecGroup.add(registerPickable(new THREE.Mesh(orcCopperGeom, M.copper), 'micro_orc'));
 
-  // Batch civic podiums/uppers (8 boxes), sedum decks (4), and parapets (4) into 3 InstancedMeshes
-  const unitBoxGeom = new THREE.BoxGeometry(1, 1, 1);
-  const civicVolumesMesh = new THREE.InstancedMesh(unitBoxGeom, civicBoxMats, civicSpecs.length * 2);
-  civicVolumesMesh.castShadow = true;
-  civicVolumesMesh.receiveShadow = true;
-  const civicSedumMesh = new THREE.InstancedMesh(unitBoxGeom, sedumRoofMat, civicSpecs.length);
-  const civicParapetMesh = new THREE.InstancedMesh(unitBoxGeom, civicDarkTrimMat, civicSpecs.length);
+  const orcRotorGeom = trackGeom(
+    mergeStaticGeometries([
+      { geom: new THREE.CylinderGeometry(0.38, 0.38, 0.14, 14), pos: [0, 0, 0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.BoxGeometry(0.95, 0.10, 0.08), pos: [0, 0, 0.08] },
+      { geom: new THREE.BoxGeometry(0.10, 0.95, 0.08), pos: [0, 0, 0.08] },
+    ])
+  );
+  const orcRotor = registerPickable(new THREE.Mesh(orcRotorGeom, M.brushedSteel), 'micro_orc');
+  orcRotor.position.set(orcX + 1.88, 1.15, orcZ + 0.1);
+  orcRotor.rotation.y = Math.PI * 0.5;
+  ecGroup.add(orcRotor);
 
-  const pvRecords = [];
-  for (let i = 0; i < civicSpecs.length; i++) {
-    const cs = civicSpecs[i];
-    const cosR = Math.cos(cs.rotY);
-    const sinR = Math.sin(cs.rotY);
-    const podH = cs.h * 0.56;
+  const orcRingMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      emissive: 0x10b981,
+      emissiveIntensity: 1.0,
+      roughness: 0.22,
+    })
+  );
+  const orcRing = registerPickable(
+    new THREE.Mesh(trackGeom(new THREE.TorusGeometry(0.50, 0.06, 8, 24)), orcRingMat),
+    'micro_orc'
+  );
+  orcRing.position.set(orcX + 1.86, 1.15, orcZ + 0.1);
+  orcRing.rotation.y = Math.PI * 0.5;
+  ecGroup.add(orcRing);
 
-    // Lower podium
-    SCRATCH_DUMMY.position.set(cs.x, 0.24 + podH / 2, cs.z);
-    SCRATCH_DUMMY.rotation.set(0, cs.rotY, 0);
-    SCRATCH_DUMMY.scale.set(cs.w, podH, cs.d);
-    SCRATCH_DUMMY.updateMatrix();
-    civicVolumesMesh.setMatrixAt(i * 2, SCRATCH_DUMMY.matrix);
-
-    // Sedum green roof deck
-    SCRATCH_DUMMY.position.set(cs.x, 0.24 + podH + 0.06, cs.z);
-    SCRATCH_DUMMY.scale.set(cs.w * 0.94, 0.12, cs.d * 0.94);
-    SCRATCH_DUMMY.updateMatrix();
-    civicSedumMesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
-
-    // Cantilevered upper glazed volume
-    const upW = cs.w * cs.upperScale;
-    const upD = cs.d * 0.78;
-    const upH = cs.h - podH;
-    const lx = cs.w * 0.08;
-    const lz = -cs.d * 0.06;
-    const ux = cs.x + lx * cosR + lz * sinR;
-    const uz = cs.z - lx * sinR + lz * cosR;
-
-    SCRATCH_DUMMY.position.set(ux, 0.24 + podH + upH / 2, uz);
-    SCRATCH_DUMMY.scale.set(upW, upH, upD);
-    SCRATCH_DUMMY.updateMatrix();
-    civicVolumesMesh.setMatrixAt(i * 2 + 1, SCRATCH_DUMMY.matrix);
-
-    // Parapet collar
-    SCRATCH_DUMMY.position.set(ux, 0.24 + cs.h + 0.08, uz);
-    SCRATCH_DUMMY.scale.set(upW + 0.18, 0.18, upD + 0.18);
-    SCRATCH_DUMMY.updateMatrix();
-    civicParapetMesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
-
-    pvRecords.push({
-      x: ux,
-      y: 0.24 + cs.h + 0.34,
-      z: uz,
-      rotY: cs.rotY,
-      w: upW * 0.82,
-      d: upD * 0.72,
-    });
+  // 3e. N+1 Low-Noise Dry Coolers (5 V-bank bays x 2 fans = 10 fans, zero evaporative rejection) -> 'dry_coolers'
+  const dcEntries = [];
+  const dcFanPositions = [];
+  const dcFanAngles = new Float32Array(10);
+  for (let b = 0; b < 5; b++) {
+    const bx = -36.5 + b * 2.1;
+    const bz = -12.6;
+    dcEntries.push(
+      { geom: new THREE.BoxGeometry(1.85, 1.55, 2.7), pos: [bx, 0.91, bz] },
+      { geom: new THREE.CylinderGeometry(0.52, 0.58, 0.25, 14), pos: [bx, 1.80, bz - 0.65] },
+      { geom: new THREE.CylinderGeometry(0.52, 0.58, 0.25, 14), pos: [bx, 1.80, bz + 0.65] }
+    );
+    dcFanPositions.push({ x: bx, y: 1.86, z: bz - 0.65, bay: b }, { x: bx, y: 1.86, z: bz + 0.65, bay: b });
   }
-  civicVolumesMesh.instanceMatrix.needsUpdate = true;
-  civicSedumMesh.instanceMatrix.needsUpdate = true;
-  civicParapetMesh.instanceMatrix.needsUpdate = true;
-  civicHubGroup.add(civicVolumesMesh, civicSedumMesh, civicParapetMesh);
+  const dcMesh = registerPickable(new THREE.Mesh(trackGeom(mergeStaticGeometries(dcEntries)), M.brushedSteel), 'dry_coolers');
+  dcMesh.castShadow = true;
+  dcMesh.receiveShadow = true;
+  ecGroup.add(dcMesh);
 
-  // --- 4. 8 MW / 32 MWh LFP BESS YARD (BATCHED -> 11 DRAW CALLS TOTAL) ---
-  const bessGroup = tagInspectable(new THREE.Group(), 'bess_yard');
-  bessGroup.position.set(-48, 0.08, 22);
-  group.add(bessGroup);
+  const dcFansInst = registerPickable(new THREE.InstancedMesh(fanBladeGeom, darkMetalMat, 10), 'dry_coolers');
+  ecGroup.add(dcFansInst);
 
-  const bessPad = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.22, 9.6), plazaStoneMat);
-  bessPad.position.y = 0.11;
+  // 3f. 8 MW / 32 MWh LFP BESS Yard at BESS_YARD_POS (-58, 0, 0, 16x24) -> 'bess_yard'
+  const bessPos = layout.BESS_YARD_POS;
+  const bessGroup = new THREE.Group();
+  bessGroup.position.set(bessPos.x, 0, bessPos.z);
+  ecGroup.add(bessGroup);
+
+  const bessPadGeom = trackGeom(new THREE.BoxGeometry(14.4, 0.18, 22.0));
+  bessPadGeom.translate(0, 0.09, 0);
+  const bessPad = registerPickable(new THREE.Mesh(bessPadGeom, M.plazaPaver), 'bess_yard');
   bessPad.receiveShadow = true;
   bessGroup.add(bessPad);
 
-  const railPostMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.55 });
-  const railBarMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.7 });
-  const padHalfX = 6.1;
-  const padHalfZ = 4.6;
-  const railY = 0.22;
-  const railSegments = [
-    { x: 0, z: -padHalfZ, len: padHalfX * 2, rotY: 0 },
-    { x: 0, z: padHalfZ, len: padHalfX * 2, rotY: 0 },
-    { x: -padHalfX, z: 0, len: padHalfZ * 2, rotY: Math.PI / 2 },
-    { x: padHalfX, z: 0, len: padHalfZ * 2, rotY: Math.PI / 2 },
-  ];
+  const curbW = 14.0;
+  const curbD = 21.6;
+  const bessCurbGeom = trackGeom(
+    mergeStaticGeometries([
+      { geom: new THREE.BoxGeometry(curbW, 0.22, 0.35), pos: [0, 0.13, -curbD * 0.5] },
+      { geom: new THREE.BoxGeometry(curbW, 0.22, 0.35), pos: [0, 0.13, curbD * 0.5] },
+      { geom: new THREE.BoxGeometry(0.35, 0.22, curbD), pos: [-curbW * 0.5, 0.13, 0] },
+      { geom: new THREE.BoxGeometry(0.35, 0.22, curbD), pos: [curbW * 0.5, 0.13, 0] },
+    ])
+  );
+  bessGroup.add(registerPickable(new THREE.Mesh(bessCurbGeom, M.hazardStripe), 'bess_yard'));
 
-  // Merge all perimeter railing horizontal bars + transformer cooling fins into 1 mesh
+  // Perimeter railing
   const railBarEntries = [];
   const railPostEntries = [];
-  for (const rs of railSegments) {
-    for (const hOff of [0.42, 0.78]) {
-      railBarEntries.push({
-        geom: new THREE.BoxGeometry(rs.len, 0.055, 0.055),
-        pos: [rs.x, railY + hOff, rs.z],
-        rot: [0, rs.rotY, 0],
-      });
-    }
-    const postCount = Math.max(3, Math.floor(rs.len / 2.2));
-    for (let p = 0; p <= postCount; p++) {
-      const frac = -0.5 + p / postCount;
+  const railSegs = [
+    { x: 0, z: -10.5, len: 13.6, rotY: 0 },
+    { x: 0, z: 10.5, len: 13.6, rotY: 0 },
+    { x: -6.8, z: 0, len: 21.0, rotY: Math.PI / 2 },
+    { x: 6.8, z: 0, len: 21.0, rotY: Math.PI / 2 },
+  ];
+  for (let i = 0; i < railSegs.length; i++) {
+    const rs = railSegs[i];
+    railBarEntries.push(
+      { geom: new THREE.BoxGeometry(rs.len, 0.06, 0.06), pos: [rs.x, 0.62, rs.z], rot: [0, rs.rotY, 0] },
+      { geom: new THREE.BoxGeometry(rs.len, 0.06, 0.06), pos: [rs.x, 0.96, rs.z], rot: [0, rs.rotY, 0] }
+    );
+    const posts = Math.max(4, Math.floor(rs.len / 2.4));
+    for (let p = 0; p <= posts; p++) {
+      const f = -0.5 + p / posts;
       railPostEntries.push({
-        geom: new THREE.BoxGeometry(0.08, 0.85, 0.08),
-        pos:
-          rs.rotY === 0
-            ? [rs.x + frac * rs.len, railY + 0.42, rs.z]
-            : [rs.x, railY + 0.42, rs.z + frac * rs.len],
+        geom: new THREE.BoxGeometry(0.08, 0.88, 0.08),
+        pos: rs.rotY === 0 ? [rs.x + f * rs.len, 0.62, rs.z] : [rs.x, 0.62, rs.z + f * rs.len],
       });
     }
   }
-  for (let f = 0; f < 5; f++) {
-    railBarEntries.push({
-      geom: new THREE.BoxGeometry(0.08, 1.28, 2.55),
-      pos: [3.85 + f * 0.35, 0.22 + 0.82, -1.1],
-    });
-  }
-  bessGroup.add(new THREE.Mesh(mergeStaticGeometries(railBarEntries), railBarMat));
-  bessGroup.add(new THREE.Mesh(mergeStaticGeometries(railPostEntries), railPostMat));
+  bessGroup.add(
+    registerPickable(new THREE.Mesh(trackGeom(mergeStaticGeometries(railBarEntries)), M.brushedSteel), 'bess_yard'),
+    registerPickable(new THREE.Mesh(trackGeom(mergeStaticGeometries(railPostEntries)), darkMetalMat), 'bess_yard')
+  );
 
-  // 8 Containerized LFP Battery Units + Switchgear (1 InstancedMesh) + Rooftop Chillers & Transformer (1 merged mesh)
-  const bessContainerMat = new THREE.MeshStandardMaterial({
-    map: bessTex,
-    roughness: 0.46,
-    metalness: 0.55,
-  });
-  const bessRoofMat = new THREE.MeshStandardMaterial({
-    color: 0x334155,
-    roughness: 0.52,
-    metalness: 0.62,
-  });
-
-  const bessContainersMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.85, 1.48, 3.1), bessContainerMat, 9);
-  bessContainersMesh.castShadow = true;
-  bessContainersMesh.receiveShadow = true;
+  // 8 Containerized LFP Battery Units (2 columns x 4 rows) + MV Switchgear
+  const bessTex = createBessContainerTexture(trackTex);
+  const bessContainerMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: bessTex,
+      roughness: 0.44,
+      metalness: 0.56,
+    })
+  );
+  const bessContainersInst = registerPickable(
+    new THREE.InstancedMesh(trackGeom(new THREE.BoxGeometry(3.4, 1.55, 2.15)), bessContainerMat, 9),
+    'bess_yard'
+  );
+  bessContainersInst.castShadow = true;
+  bessContainersInst.receiveShadow = true;
 
   const bessMetalEntries = [
-    { geom: new THREE.BoxGeometry(1.75, 1.65, 2.35), pos: [4.55, 0.22 + 0.825, -1.1] },
+    // HV Step-Up Transformer
+    { geom: new THREE.BoxGeometry(2.8, 1.85, 2.6), pos: [0, 1.10, 7.6] },
   ];
-
-  // 5 shared LED bar materials (tiers 0..4), 1 InstancedMesh per tier (5 draw calls instead of 40)
-  const ledBarGeom = new THREE.BoxGeometry(1.18, 0.11, 0.06);
-  const bessBarMats = [];
-  const bessBarMeshes = [];
-  for (let tier = 0; tier < 5; tier++) {
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x10b981,
-      emissive: 0x10b981,
-      emissiveIntensity: 1.2,
-      roughness: 0.2,
-    });
-    bessBarMats.push(mat);
-    const m = new THREE.InstancedMesh(ledBarGeom, mat, 8);
-    bessBarMeshes.push(m);
-    bessGroup.add(m);
+  for (let f = 0; f < 5; f++) {
+    bessMetalEntries.push({ geom: new THREE.BoxGeometry(0.10, 1.35, 2.8), pos: [-1.1 + f * 0.55, 1.05, 7.6] });
   }
 
-  let unitIdx = 0;
-  for (let r = 0; r < 2; r++) {
-    for (let c = 0; c < 4; c++) {
-      const cx = -4.2 + c * 2.2;
-      const cz = r === 0 ? -2.05 : 2.05;
+  const ledGeom = trackGeom(new THREE.BoxGeometry(0.08, 0.11, 1.28));
+  const bessBarMats = [];
+  const bessBarInsts = [];
+  for (let tier = 0; tier < 5; tier++) {
+    const bMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x10b981,
+        emissiveIntensity: 1.1,
+        roughness: 0.22,
+      })
+    );
+    bessBarMats.push(bMat);
+    const bi = registerPickable(new THREE.InstancedMesh(ledGeom, bMat, 8), 'bess_yard');
+    bessBarInsts.push(bi);
+    bessGroup.add(bi);
+  }
 
-      SCRATCH_DUMMY.position.set(cx, 0.22 + 0.74, cz);
+  let bIdx = 0;
+  for (let col = 0; col < 2; col++) {
+    for (let row = 0; row < 4; row++) {
+      const cx = col === 0 ? -3.1 : 3.1;
+      const cz = -7.2 + row * 3.45;
       SCRATCH_DUMMY.rotation.set(0, 0, 0);
       SCRATCH_DUMMY.scale.set(1, 1, 1);
+      SCRATCH_DUMMY.position.set(cx, 0.96, cz);
       SCRATCH_DUMMY.updateMatrix();
-      bessContainersMesh.setMatrixAt(unitIdx, SCRATCH_DUMMY.matrix);
+      bessContainersInst.setMatrixAt(bIdx, SCRATCH_DUMMY.matrix);
 
       bessMetalEntries.push({
-        geom: new THREE.BoxGeometry(1.35, 0.24, 1.6),
-        pos: [cx, 0.22 + 1.48 + 0.12, cz - 0.35],
+        geom: new THREE.BoxGeometry(2.1, 0.24, 1.3),
+        pos: [cx, 1.85, cz],
       });
 
-      const faceZ = r === 0 ? cz - 1.57 : cz + 1.57;
+      const faceX = col === 0 ? cx + 1.74 : cx - 1.74;
       for (let tier = 0; tier < 5; tier++) {
-        SCRATCH_DUMMY.position.set(cx, 0.52 + tier * 0.21, faceZ);
+        SCRATCH_DUMMY.position.set(faceX, 0.50 + tier * 0.21, cz);
         SCRATCH_DUMMY.updateMatrix();
-        bessBarMeshes[tier].setMatrixAt(unitIdx, SCRATCH_DUMMY.matrix);
+        bessBarInsts[tier].setMatrixAt(bIdx, SCRATCH_DUMMY.matrix);
       }
-      unitIdx++;
+      bIdx++;
     }
   }
-  // 9th instance = MV switchgear cabinet
-  SCRATCH_DUMMY.position.set(4.55, 0.22 + 0.71, 1.8);
-  SCRATCH_DUMMY.scale.set(1.6 / 1.85, 1.42 / 1.48, 2.1 / 3.1);
+  // 9th instance: MV Switchgear cabin
+  SCRATCH_DUMMY.position.set(-3.4, 0.92, 7.6);
+  SCRATCH_DUMMY.scale.set(0.76, 0.92, 1.1);
   SCRATCH_DUMMY.updateMatrix();
-  bessContainersMesh.setMatrixAt(8, SCRATCH_DUMMY.matrix);
-  bessContainersMesh.instanceMatrix.needsUpdate = true;
-  bessGroup.add(bessContainersMesh);
+  bessContainersInst.setMatrixAt(8, SCRATCH_DUMMY.matrix);
+  bessContainersInst.instanceMatrix.needsUpdate = true;
+  bessGroup.add(bessContainersInst);
 
-  for (let tier = 0; tier < 5; tier++) bessBarMeshes[tier].instanceMatrix.needsUpdate = true;
-
-  const bessMetalMesh = new THREE.Mesh(mergeStaticGeometries(bessMetalEntries), bessRoofMat);
+  for (let tier = 0; tier < 5; tier++) {
+    bessBarInsts[tier].instanceMatrix.needsUpdate = true;
+  }
+  const bessMetalMesh = registerPickable(
+    new THREE.Mesh(trackGeom(mergeStaticGeometries(bessMetalEntries)), M.brushedSteel),
+    'bess_yard'
+  );
   bessMetalMesh.castShadow = true;
   bessGroup.add(bessMetalMesh);
 
-  // 3 HV ceramic bushings merged into 1 mesh
-  const bushingMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.15 });
   const bushingEntries = [];
   for (let i = 0; i < 3; i++) {
-    bushingEntries.push({
-      geom: new THREE.CylinderGeometry(0.09, 0.14, 0.55, 10),
-      pos: [4.55, 0.22 + 1.65 + 0.27, -1.7 + i * 0.6],
-    });
+    bushingEntries.push({ geom: new THREE.CylinderGeometry(0.11, 0.16, 0.62, 10), pos: [-0.7 + i * 0.7, 2.34, 7.6] });
   }
-  bessGroup.add(new THREE.Mesh(mergeStaticGeometries(bushingEntries), bushingMat));
+  bessGroup.add(registerPickable(new THREE.Mesh(trackGeom(mergeStaticGeometries(bushingEntries)), laneMarkMat), 'bess_yard'));
 
-  // --- 5. 25 ha BLUE-GREEN PARKS, RETENTION PONDS & ORGANIC MULTI-TIER TREES ---
-  const parkLawnMat = new THREE.MeshStandardMaterial({
-    color: 0x1a5c32,
-    roughness: 0.92,
-    metalness: 0.02,
-  });
-  const parkPathMat = new THREE.MeshStandardMaterial({
-    color: 0x94a3b8,
-    roughness: 0.82,
-    metalness: 0.05,
-  });
-  const pondEmbankMat = new THREE.MeshStandardMaterial({
-    color: 0x334155,
-    roughness: 0.85,
-  });
-  const pondWaterMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0e7490,
-    emissive: 0x083344,
-    emissiveIntensity: 0.18,
-    roughness: 0.06,
-    metalness: 0.16,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    transparent: true,
-    opacity: 0.90,
-  });
+  // =========================================================================
+  // 4. DIRECT HEAT BUYERS (B11) & CIVIC HUB / NORTH & SOUTH SCHOOLS
+  // =========================================================================
+  // 4a. B11 East Commercial & Civic Hub Zone (x in [8.5..20.5], outside Vault 3 exclusion [-15..7, -7..11])
+  const dhbPos = { x: 14.5, z: 8.5 }; // Footprint [9.2..19.8, 4.2..12.8]
+  const dhbConcreteGeom = trackGeom(
+    mergeStaticGeometries([
+      { geom: new THREE.BoxGeometry(10.2, 0.16, 8.2), pos: [dhbPos.x, 0.08, dhbPos.z] },
+      { geom: new THREE.BoxGeometry(5.6, 2.4, 4.2), pos: [dhbPos.x + 1.6, 1.36, dhbPos.z - 1.4] },
+      // EN 253 Offtake Metering Skid facing Vault 3
+      { geom: new THREE.BoxGeometry(1.8, 1.1, 2.4), pos: [dhbPos.x - 3.6, 0.71, dhbPos.z] },
+    ])
+  );
+  const dhbConcreteMesh = registerPickable(new THREE.Mesh(dhbConcreteGeom, M.ggbsConcrete), 'direct_heat_buyers');
+  dhbConcreteMesh.castShadow = true;
+  dhbConcreteMesh.receiveShadow = true;
+  group.add(dhbConcreteMesh);
 
-  const pondCenters = [];
-  const wedgeEntries = [];
-  const pathEntries = [];
-  const pondSpecs = [];
+  // Commercial Glass Greenhouse + Leisure Pool Hall (strictly disjoint footprints)
+  const dhbGlassGeom = trackGeom(
+    mergeStaticGeometries([
+      { geom: new THREE.BoxGeometry(4.4, 1.9, 2.8), pos: [dhbPos.x + 2.2, 1.12, dhbPos.z + 2.3] },
+      { geom: new THREE.BoxGeometry(4.0, 0.45, 2.4), pos: [dhbPos.x - 2.4, 0.39, dhbPos.z + 2.5] },
+    ])
+  );
+  group.add(registerPickable(new THREE.Mesh(dhbGlassGeom, M.glazing), 'direct_heat_buyers'));
 
-  for (const parkAngle of [0.57, 3.70]) {
-    wedgeEntries.push({
-      geom: new THREE.RingGeometry(18.4, 68.5, 24, 1, -parkAngle - 0.165, 0.33),
-      pos: [0, 0.030, 0],
-      rot: [-Math.PI / 2, 0, 0],
+  const dhbPipeGeom = trackGeom(
+    mergeStaticGeometries([
+      { geom: new THREE.CylinderGeometry(0.14, 0.14, 2.6, 10), pos: [dhbPos.x - 2.3, 0.85, dhbPos.z - 0.5], rot: [0, 0, Math.PI / 2] },
+      { geom: new THREE.CylinderGeometry(0.14, 0.14, 2.6, 10), pos: [dhbPos.x - 2.3, 0.85, dhbPos.z + 0.5], rot: [0, 0, Math.PI / 2] },
+    ])
+  );
+  group.add(registerPickable(new THREE.Mesh(dhbPipeGeom, M.pipeSupplyAmber), 'direct_heat_buyers'));
+
+  const dhbPulseMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.0,
+      roughness: 0.25,
+    })
+  );
+  const dhbPulseRing = registerPickable(
+    new THREE.Mesh(trackGeom(new THREE.TorusGeometry(0.85, 0.08, 8, 24)), dhbPulseMat),
+    'direct_heat_buyers'
+  );
+  dhbPulseRing.rotation.x = Math.PI / 2;
+  dhbPulseRing.position.set(dhbPos.x - 3.6, 1.35, dhbPos.z);
+  group.add(dhbPulseRing);
+
+  // 4b. Civic Hub Health Centre (B11) + North School (B02) + South School (B21) -> 'civic_hub'
+  const civicFacadeTex = createFacadeTextureSet(
+    {
+      cols: 6,
+      rows: 3,
+      wallBase: '#cbd5e1',
+      spandrel: '#785a40',
+      finColor: '#475569',
+      glassTop: '#38bdf8',
+      glassBot: '#1e3a5f',
+      litChance: 0.68,
+      seed: 55,
+      groundRetail: true,
+      balconyLines: true,
+    },
+    trackTex
+  );
+  const civicFacadeMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: civicFacadeTex.map,
+      emissive: new THREE.Color(0xffcf88),
+      emissiveMap: civicFacadeTex.emissiveMap,
+      emissiveIntensity: 0.08,
+      roughnessMap: civicFacadeTex.roughnessMap,
+      roughness: 0.86,
+      metalness: 0.16,
+    })
+  );
+
+  const chPaverEntries = [];
+  const chWallEntries = [];
+  const chTimberEntries = [];
+  const chRoofEntries = [];
+  const chSedumEntries = [];
+  const chCourtEntries = [];
+
+  // B11 Health & Community Innovation Centre at (14.5, -2.5)
+  chPaverEntries.push({ geom: new THREE.BoxGeometry(10.0, 0.14, 7.6), pos: [14.5, 0.07, -2.5] });
+  chWallEntries.push(
+    { geom: new THREE.BoxGeometry(8.2, 3.0, 3.2), pos: [14.5, 1.64, -4.0] },
+    { geom: new THREE.BoxGeometry(3.4, 2.2, 3.6), pos: [16.9, 1.24, -0.8] }
+  );
+  chTimberEntries.push({ geom: new THREE.BoxGeometry(4.2, 2.4, 0.25), pos: [14.5, 1.4, -2.3] });
+  chRoofEntries.push(
+    { geom: new THREE.BoxGeometry(8.4, 0.16, 3.4), pos: [14.5, 3.22, -4.0] },
+    { geom: new THREE.BoxGeometry(3.6, 0.16, 3.8), pos: [16.9, 2.42, -0.8] }
+  );
+  chSedumEntries.push({ geom: new THREE.BoxGeometry(3.2, 0.12, 3.4), pos: [16.9, 2.54, -0.8] });
+  pushFlatPv({ x: 12.6, roofTopY: 3.30, z: -4.0, rotY: 0, w: 3.2, d: 2.5 });
+  pushFlatPv({ x: 16.4, roofTopY: 3.30, z: -4.0, rotY: 0, w: 3.2, d: 2.5 });
+
+  // North & South Schools at layout.SCHOOL_POSITIONS
+  for (let si = 0; si < layout.SCHOOL_POSITIONS.length; si++) {
+    const sc = layout.SCHOOL_POSITIONS[si];
+    chPaverEntries.push({ geom: new THREE.BoxGeometry(sc.width - 0.8, 0.14, sc.depth - 0.8), pos: [sc.x, 0.07, sc.z] });
+    // L-shaped 3-storey Passive House school wings
+    const wingW = sc.width * 0.62;
+    const wingD = 4.2;
+    chWallEntries.push(
+      { geom: new THREE.BoxGeometry(wingW, 3.1, wingD), pos: [sc.x - sc.width * 0.14, 1.69, sc.z - sc.depth * 0.24] },
+      { geom: new THREE.BoxGeometry(4.4, 2.7, sc.depth * 0.45), pos: [sc.x - sc.width * 0.30, 1.49, sc.z + sc.depth * 0.16] }
+    );
+    chTimberEntries.push(
+      { geom: new THREE.BoxGeometry(wingW * 0.85, 0.28, 0.35), pos: [sc.x - sc.width * 0.14, 2.2, sc.z - sc.depth * 0.24 + wingD * 0.5 + 0.15] }
+    );
+    chRoofEntries.push(
+      { geom: new THREE.BoxGeometry(wingW + 0.3, 0.18, wingD + 0.3), pos: [sc.x - sc.width * 0.14, 3.32, sc.z - sc.depth * 0.24] },
+      { geom: new THREE.BoxGeometry(4.7, 0.18, sc.depth * 0.45 + 0.3), pos: [sc.x - sc.width * 0.30, 2.92, sc.z + sc.depth * 0.16] }
+    );
+    chSedumEntries.push({
+      geom: new THREE.BoxGeometry(4.1, 0.12, sc.depth * 0.40),
+      pos: [sc.x - sc.width * 0.30, 3.05, sc.z + sc.depth * 0.16],
     });
-    pathEntries.push({
-      geom: new THREE.PlaneGeometry(46, 1.15),
-      pos: [Math.cos(parkAngle) * 43, 0.038, Math.sin(parkAngle) * 43],
-      rot: [-Math.PI / 2, 0, -parkAngle],
+    // Sports pitch in east/south courtyard
+    chCourtEntries.push({
+      geom: new THREE.BoxGeometry(sc.width * 0.36, 0.06, sc.depth * 0.52),
+      pos: [sc.x + sc.width * 0.24, 0.16, sc.z + sc.depth * 0.12],
     });
-
-    for (const [rPond, aOff, rx, rz] of [
-      [28.5, -0.045, 3.6, 2.2],
-      [48.5, 0.04, 5.2, 2.8],
-      [60.5, -0.03, 3.8, 2.1],
-    ]) {
-      const pa = parkAngle + aOff;
-      const px = Math.cos(pa) * rPond;
-      const pz = Math.sin(pa) * rPond;
-      pondCenters.push({ x: px, z: pz, r: Math.max(rx, rz) + 1.2 });
-      pondSpecs.push({ px, pz, pa, rx, rz });
-    }
+    // Inert Rooftop PV on main school wing
+    pushFlatPv({ x: sc.x - sc.width * 0.27, roofTopY: 3.41, z: sc.z - sc.depth * 0.24, rotY: 0, w: wingW * 0.38, d: wingD * 0.72 });
+    pushFlatPv({ x: sc.x - sc.width * 0.01, roofTopY: 3.41, z: sc.z - sc.depth * 0.24, rotY: 0, w: wingW * 0.38, d: wingD * 0.72 });
   }
 
-  const parkWedgesMesh = new THREE.Mesh(mergeStaticGeometries(wedgeEntries), parkLawnMat);
-  parkWedgesMesh.receiveShadow = true;
-  group.add(parkWedgesMesh);
-  group.add(new THREE.Mesh(mergeStaticGeometries(pathEntries), parkPathMat));
+  // Park Pavilion in B12 District Park (tagged civic_hub)
+  const pk = layout.PARK_BOUNDS;
+  chPaverEntries.push({ geom: new THREE.BoxGeometry(5.6, 0.16, 4.4), pos: [pk.x - 6.0, 0.08, pk.z - 2.0] });
+  chTimberEntries.push(
+    { geom: new THREE.BoxGeometry(4.2, 2.2, 3.0), pos: [pk.x - 6.0, 1.26, pk.z - 2.0] }
+  );
+  chRoofEntries.push({ geom: new THREE.BoxGeometry(5.2, 0.20, 4.0), pos: [pk.x - 6.0, 2.46, pk.z - 2.0] });
+  pushFlatPv({ x: pk.x - 6.0, roofTopY: 2.56, z: pk.z - 2.0, rotY: 0, w: 3.8, d: 2.8 });
 
-  // Batch all 6 pond embankments & 6 pond water surfaces into 2 InstancedMeshes
-  const pondBankMesh = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(1, 1.06, 0.06, 20),
-    pondEmbankMat,
-    pondSpecs.length
-  );
-  const pondWaterMesh = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(1, 1, 0.06, 20),
-    pondWaterMat,
-    pondSpecs.length
-  );
+  const chPaverMesh = registerPickable(new THREE.Mesh(trackGeom(mergeStaticGeometries(chPaverEntries)), M.plazaPaver), 'civic_hub');
+  chPaverMesh.receiveShadow = true;
+  const chWallMesh = registerPickable(new THREE.Mesh(trackGeom(mergeStaticGeometries(chWallEntries)), civicFacadeMat), 'civic_hub');
+  chWallMesh.castShadow = true;
+  chWallMesh.receiveShadow = true;
+  const chTimberMesh = registerPickable(new THREE.Mesh(trackGeom(mergeStaticGeometries(chTimberEntries)), M.timber), 'civic_hub');
+  chTimberMesh.castShadow = true;
+  const chRoofMesh = registerPickable(new THREE.Mesh(trackGeom(mergeStaticGeometries(chRoofEntries)), M.slatePv), 'civic_hub');
+  const chSedumMesh = registerPickable(new THREE.Mesh(trackGeom(mergeStaticGeometries(chSedumEntries)), M.sedumRoof), 'civic_hub');
+  const chCourtMesh = registerPickable(new THREE.Mesh(trackGeom(mergeStaticGeometries(chCourtEntries)), sportsCourtMat), 'civic_hub');
+  group.add(chPaverMesh, chWallMesh, chTimberMesh, chRoofMesh, chSedumMesh, chCourtMesh);
+
+  // =========================================================================
+  // 5. DISTRICT PARK (B12), POCKET PARKS, RETENTION PONDS & MULTI-TIER TREES
+  // =========================================================================
+  const lawnEntries = [{ geom: new THREE.BoxGeometry(pk.width, 0.08, pk.depth), pos: [pk.x, 0.04, pk.z] }];
+  const parkPathEntries = [
+    { geom: new THREE.BoxGeometry(40.0, 0.09, 1.4), pos: [pk.x, 0.052, pk.z] },
+    { geom: new THREE.BoxGeometry(1.4, 0.09, 30.0), pos: [pk.x - 6.0, 0.052, pk.z] },
+    { geom: new THREE.BoxGeometry(22.0, 0.09, 1.1), pos: [pk.x + 6.0, 0.052, pk.z + 6.5], rot: [0, 0.24, 0] },
+    { geom: new THREE.BoxGeometry(22.0, 0.09, 1.1), pos: [pk.x + 6.0, 0.052, pk.z - 6.5], rot: [0, -0.22, 0] },
+  ];
+
+  // Sculpted earth berms (reused vault excavation soil) along East & South edges of B12 (away from Hero camera corridors!)
+  const bermEntries = [
+    { geom: new THREE.CylinderGeometry(3.2, 5.2, 1.1, 16), pos: [pk.x + 14.5, 0.55, pk.z - 2.0], scale: [1.0, 1.0, 1.9] },
+    { geom: new THREE.CylinderGeometry(2.8, 4.6, 0.9, 16), pos: [pk.x - 14.0, 0.45, pk.z + 10.0], scale: [1.5, 1.0, 1.0] },
+  ];
+
+  // 6 Pocket Parks inside residential superblocks (reserved before building placement)
+  const pocketParks = [
+    { id: 'pp_b00', x: -63.0, z: -38.0, w: 4.2, d: 4.0 },
+    { id: 'pp_b01', x: -15.5, z: -38.0, w: 4.2, d: 4.0 },
+    { id: 'pp_b02', x: 35.0, z: -42.0, w: 4.2, d: 4.0 },
+    { id: 'pp_b20', x: -63.0, z: 38.0, w: 4.2, d: 4.0 },
+    { id: 'pp_b21', x: -18.0, z: 38.0, w: 3.4, d: 4.0 },
+    { id: 'pp_b22', x: 30.5, z: 38.0, w: 3.6, d: 4.0 },
+  ];
+  const ppBenchEntries = [];
+  const ppBenchAABBs = [];
+  for (let i = 0; i < pocketParks.length; i++) {
+    const pp = pocketParks[i];
+    lawnEntries.push({ geom: new THREE.BoxGeometry(pp.w, 0.08, pp.d), pos: [pp.x, 0.04, pp.z] });
+    parkPathEntries.push({ geom: new THREE.BoxGeometry(pp.w * 0.88, 0.09, 0.75), pos: [pp.x, 0.052, pp.z] });
+    const b0x = pp.x - 0.8;
+    const b0z = pp.z - 0.75;
+    const b1x = pp.x + 0.8;
+    const b1z = pp.z + 0.75;
+    ppBenchEntries.push(
+      { geom: new THREE.BoxGeometry(1.1, 0.22, 0.34), pos: [b0x, 0.20, b0z] },
+      { geom: new THREE.BoxGeometry(1.1, 0.22, 0.34), pos: [b1x, 0.20, b1z] }
+    );
+    ppBenchAABBs.push(
+      { minX: b0x - 0.55, maxX: b0x + 0.55, minZ: b0z - 0.17, maxZ: b0z + 0.17 },
+      { minX: b1x - 0.55, maxX: b1x + 0.55, minZ: b1z - 0.17, maxZ: b1z + 0.17 }
+    );
+  }
+
+  const lawnMesh = new THREE.Mesh(trackGeom(mergeStaticGeometries(lawnEntries)), M.parkGrass);
+  lawnMesh.receiveShadow = true;
+  const parkPathMesh = new THREE.Mesh(trackGeom(mergeStaticGeometries(parkPathEntries)), M.plazaPaver);
+  parkPathMesh.receiveShadow = true;
+  const bermMesh = new THREE.Mesh(trackGeom(mergeStaticGeometries(bermEntries)), M.parkGrass);
+  bermMesh.receiveShadow = true;
+  bermMesh.castShadow = true;
+  const ppBenchesMesh = new THREE.Mesh(trackGeom(mergeStaticGeometries(ppBenchEntries)), M.timber);
+  group.add(lawnMesh, parkPathMesh, bermMesh, ppBenchesMesh);
+
+  // 3 Stormwater Retention Ponds in B12 District Park
+  const pondSpecs = [
+    { x: pk.x + 2.5, z: pk.z - 6.5, rx: 4.6, rz: 2.6, rot: 0.18 },
+    { x: pk.x + 6.0, z: pk.z + 0.5, rx: 5.4, rz: 3.1, rot: -0.14 },
+    { x: pk.x - 1.5, z: pk.z + 7.5, rx: 4.2, rz: 2.5, rot: 0.22 },
+  ];
+  const pondBankInst = new THREE.InstancedMesh(trackGeom(new THREE.CylinderGeometry(1, 1.08, 0.07, 20)), M.ggbsConcrete, pondSpecs.length);
+  const pondWaterInst = new THREE.InstancedMesh(trackGeom(new THREE.CylinderGeometry(1, 1, 0.07, 20)), waterReflectMat, pondSpecs.length);
   for (let i = 0; i < pondSpecs.length; i++) {
     const ps = pondSpecs[i];
-    SCRATCH_DUMMY.rotation.set(0, -ps.pa, 0);
-    SCRATCH_DUMMY.position.set(ps.px, 0.036, ps.pz);
-    SCRATCH_DUMMY.scale.set(ps.rx + 0.45, 1, ps.rz + 0.45);
+    SCRATCH_DUMMY.rotation.set(0, ps.rot, 0);
+    SCRATCH_DUMMY.position.set(ps.x, 0.055, ps.z);
+    SCRATCH_DUMMY.scale.set(ps.rx + 0.4, 1, ps.rz + 0.4);
     SCRATCH_DUMMY.updateMatrix();
-    pondBankMesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    pondBankInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
 
-    SCRATCH_DUMMY.position.set(ps.px, 0.052, ps.pz);
+    SCRATCH_DUMMY.position.set(ps.x, 0.072, ps.z);
     SCRATCH_DUMMY.scale.set(ps.rx, 1, ps.rz);
     SCRATCH_DUMMY.updateMatrix();
-    pondWaterMesh.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    pondWaterInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
   }
-  pondBankMesh.instanceMatrix.needsUpdate = true;
-  pondWaterMesh.instanceMatrix.needsUpdate = true;
-  group.add(pondBankMesh, pondWaterMesh);
+  pondBankInst.instanceMatrix.needsUpdate = true;
+  pondWaterInst.instanceMatrix.needsUpdate = true;
+  group.add(pondBankInst, pondWaterInst);
 
-  function isInPond(x, z) {
-    for (let i = 0; i < pondCenters.length; i++) {
-      const pc = pondCenters[i];
-      const dx = x - pc.x;
-      const dz = z - pc.z;
-      if (dx * dx + dz * dz < pc.r * pc.r) return true;
+  function isInParkPondOrPavilion(x, z) {
+    if (Math.abs(x - (pk.x - 6.0)) < 3.6 && Math.abs(z - (pk.z - 2.0)) < 3.0) return true;
+    for (let i = 0; i < pondSpecs.length; i++) {
+      const ps = pondSpecs[i];
+      if (((x - ps.x) / (ps.rx + 1.0)) ** 2 + ((z - ps.z) / (ps.rz + 1.0)) ** 2 < 1.0) return true;
     }
     return false;
   }
 
-  // Organic Multi-Tier Instanced Trees
-  const deciduousTrees = [];
-  const coniferTrees = [];
-  const treeRng = seededRand(808);
-
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.35;
-    deciduousTrees.push({
-      x: Math.cos(a) * 2.85,
-      z: Math.sin(a) * 2.85,
-      yBase: 0.28,
-      scale: 0.65 + treeRng() * 0.2,
-      tint: treeRng(),
-    });
+  function isInHeroCameraCorridor(x, z) {
+    // Keep Hero Apartment (+Z) camera corridor [31..44, -22..-8] clear of tall trees/buildings
+    if (x >= 30.5 && x <= 44.0 && z >= -22.5 && z <= -7.5) return true;
+    // Keep Hero House (-Z) camera corridor [53..65, 11..22.5] clear of tall trees/buildings
+    if (x >= 53.0 && x <= 65.5 && z >= 11.0 && z <= 22.5) return true;
+    return false;
   }
 
-  for (let i = 0; i < 420; i++) {
-    const a = (i * 2.399963) % (Math.PI * 2);
-    const r = 18.8 + ((i * 19.73) % 49.0);
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    if (isNearVaultPlaza(x, z, 7.6)) continue;
-    if (Math.hypot(x + 48, z - 22) < 9.2) continue;
-    if (Math.abs(r - 16) < 2.5 || Math.abs(r - 38) < 2.75) continue;
-    if (isInPond(x, z)) continue;
+  // =========================================================================
+  // 6. DETERMINISTIC 3,093 RESIDENTIAL BUILDINGS (3,095 WITH 2 M4 HEROES)
+  // =========================================================================
+  // Reserved non-residential footprints inside residential superblocks
+  const reservedRects = [
+    // B11 commercial & civic hub
+    { minX: 9.0, maxX: 20.5, minZ: 3.8, maxZ: 13.2 }, // Direct Heat Buyers
+    { minX: 9.2, maxX: 20.2, minZ: -7.0, maxZ: 1.8 }, // Civic Hub Health Centre
+    // Pocket parks
+    ...pocketParks.map((pp) => ({
+      minX: pp.x - pp.w * 0.5 - 0.35,
+      maxX: pp.x + pp.w * 0.5 + 0.35,
+      minZ: pp.z - pp.d * 0.5 - 0.35,
+      maxZ: pp.z + pp.d * 0.5 + 0.35,
+    })),
+  ];
 
-    let nearSpoke = false;
-    for (let v = 0; v < vaultCount; v++) {
-      let diff = Math.abs(a - vaults[v].angle);
-      if (diff > Math.PI) diff = Math.PI * 2 - diff;
-      if (diff < 0.068) {
-        nearSpoke = true;
-        break;
+  // All 13 exclusion zones padded by 0.40 for guaranteed full-AABB clearance
+  const paddedExclusions = layout.EXCLUSION_ZONES.map((ez) => ({
+    minX: ez.minX - 0.40,
+    maxX: ez.maxX + 0.40,
+    minZ: ez.minZ - 0.40,
+    maxZ: ez.maxZ + 0.40,
+  }));
+
+  const placedAABBs = []; // { minX, maxX, minZ, maxZ }
+
+  function canPlaceBuilding(cx, cz, w, d, rotY, blockBounds, gap = 0.28) {
+    const cosR = Math.abs(Math.cos(rotY));
+    const sinR = Math.abs(Math.sin(rotY));
+    const hx = w * 0.5 * cosR + d * 0.5 * sinR;
+    const hz = w * 0.5 * sinR + d * 0.5 * cosR;
+
+    const minX = cx - hx;
+    const maxX = cx + hx;
+    const minZ = cz - hz;
+    const maxZ = cz + hz;
+
+    // 1. Inside assigned superblock with >= 0.65 setback from avenues/perimeter
+    const inset = 0.65;
+    if (
+      minX < blockBounds.minX + inset ||
+      maxX > blockBounds.maxX - inset ||
+      minZ < blockBounds.minZ + inset ||
+      maxZ > blockBounds.maxZ - inset
+    ) {
+      return false;
+    }
+
+    // 2. Explicit 5-point layout.isPointExcluded(px, pz, 0.35) check (center + 4 rotated corners)
+    if (layout.isPointExcluded(cx, cz, 0.35)) return false;
+    const cR = Math.cos(rotY);
+    const sR = Math.sin(rotY);
+    const hw = w * 0.5;
+    const hd = d * 0.5;
+    for (let sx = -1; sx <= 1; sx += 2) {
+      for (let sz = -1; sz <= 1; sz += 2) {
+        const lx = sx * hw;
+        const lz = sz * hd;
+        const px = cx + lx * cR + lz * sR;
+        const pz = cz - lx * sR + lz * cR;
+        if (layout.isPointExcluded(px, pz, 0.35)) return false;
       }
     }
-    if (nearSpoke) continue;
 
-    const normA = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-    const inPark = (normA > 0.405 && normA < 0.735) || (normA > 3.535 && normA < 3.865);
-
-    if (inPark || i % 3 === 0) {
-      const rec = {
-        x,
-        z,
-        yBase: 0.04,
-        scale: (inPark ? 0.85 : 0.70) + treeRng() * 0.45,
-        tint: treeRng(),
-      };
-      if (i % 3 === 0) coniferTrees.push(rec);
-      else deciduousTrees.push(rec);
+    // 3. Full AABB check against all 13 EXCLUSION_ZONES
+    for (let i = 0; i < paddedExclusions.length; i++) {
+      const ez = paddedExclusions[i];
+      if (aabbIntersects(minX, maxX, minZ, maxZ, ez.minX, ez.maxX, ez.minZ, ez.maxZ)) {
+        return false;
+      }
     }
+
+    // 4. Reserved pocket parks & B11 civic/commercial footprints
+    for (let i = 0; i < reservedRects.length; i++) {
+      const rr = reservedRects[i];
+      if (aabbIntersects(minX, maxX, minZ, maxZ, rr.minX, rr.maxX, rr.minZ, rr.maxZ)) {
+        return false;
+      }
+    }
+
+    // 5. Disjointness against already placed residential buildings
+    for (let i = 0; i < placedAABBs.length; i++) {
+      const pb = placedAABBs[i];
+      if (aabbIntersects(minX - gap, maxX + gap, minZ - gap, maxZ + gap, pb.minX, pb.maxX, pb.minZ, pb.maxZ)) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.92 });
-  const foliageMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, metalness: 0.02 });
-
-  // Merge both deciduous crown tiers into 1 geometry & both conifer tiers into 1 geometry -> saves 2 draw calls!
-  const totalTrees = deciduousTrees.length + coniferTrees.length;
-  if (totalTrees > 0) {
-    const allTrunks = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.11, 0.18, 1.12, 6),
-      trunkMat,
-      totalTrees
-    );
-    let tIdx = 0;
-
-    if (deciduousTrees.length > 0) {
-      const decCrownGeom = mergeStaticGeometries([
-        { geom: new THREE.IcosahedronGeometry(0.95, 1), pos: [0, 1.55, 0], scale: [1.05, 0.85, 1.0] },
-        { geom: new THREE.IcosahedronGeometry(0.68, 1), pos: [0.22, 2.20, 0.12], scale: [0.92, 0.82, 0.92] },
-      ]);
-      const decCrowns = new THREE.InstancedMesh(decCrownGeom, foliageMat, deciduousTrees.length);
-      decCrowns.castShadow = true;
-      decCrowns.receiveShadow = true;
-      const decPalette = [0x1f7a3e, 0x2d8a4e, 0x3f8f45, 0x256d42, 0x4b9452];
-
-      for (let i = 0; i < deciduousTrees.length; i++) {
-        const t = deciduousTrees[i];
-        SCRATCH_DUMMY.rotation.set(0, t.tint * Math.PI * 2, 0);
-        SCRATCH_DUMMY.scale.setScalar(t.scale);
-
-        SCRATCH_DUMMY.position.set(t.x, t.yBase + 0.55 * t.scale, t.z);
-        SCRATCH_DUMMY.updateMatrix();
-        allTrunks.setMatrixAt(tIdx, SCRATCH_DUMMY.matrix);
-        allTrunks.setColorAt(tIdx, SCRATCH_COLOR.setHex(0x6b4c3b));
-        tIdx++;
-
-        SCRATCH_DUMMY.position.set(t.x, t.yBase, t.z);
-        SCRATCH_DUMMY.updateMatrix();
-        decCrowns.setMatrixAt(i, SCRATCH_DUMMY.matrix);
-        decCrowns.setColorAt(i, SCRATCH_COLOR.setHex(decPalette[i % decPalette.length]));
-      }
-      decCrowns.instanceMatrix.needsUpdate = true;
-      if (decCrowns.instanceColor) decCrowns.instanceColor.needsUpdate = true;
-      group.add(decCrowns);
-    }
-
-    if (coniferTrees.length > 0) {
-      const conCrownGeom = mergeStaticGeometries([
-        { geom: new THREE.ConeGeometry(0.88, 1.75, 7), pos: [0, 1.48, 0] },
-        { geom: new THREE.ConeGeometry(0.62, 1.55, 7), pos: [0, 2.38, 0] },
-      ]);
-      const conCrowns = new THREE.InstancedMesh(conCrownGeom, foliageMat, coniferTrees.length);
-      conCrowns.castShadow = true;
-      const conPalette = [0x14532d, 0x166534, 0x1b5e3a, 0x11492b];
-
-      for (let i = 0; i < coniferTrees.length; i++) {
-        const t = coniferTrees[i];
-        SCRATCH_DUMMY.rotation.set(0, t.tint * Math.PI * 2, 0);
-        SCRATCH_DUMMY.scale.setScalar(t.scale);
-
-        SCRATCH_DUMMY.position.set(t.x, t.yBase + 0.50 * t.scale, t.z);
-        SCRATCH_DUMMY.updateMatrix();
-        allTrunks.setMatrixAt(tIdx, SCRATCH_DUMMY.matrix);
-        allTrunks.setColorAt(tIdx, SCRATCH_COLOR.setHex(0x523a2c));
-        tIdx++;
-
-        SCRATCH_DUMMY.position.set(t.x, t.yBase, t.z);
-        SCRATCH_DUMMY.updateMatrix();
-        conCrowns.setMatrixAt(i, SCRATCH_DUMMY.matrix);
-        conCrowns.setColorAt(i, SCRATCH_COLOR.setHex(conPalette[i % conPalette.length]));
-      }
-      conCrowns.instanceMatrix.needsUpdate = true;
-      if (conCrowns.instanceColor) conCrowns.instanceColor.needsUpdate = true;
-      group.add(conCrowns);
-    }
-
-    allTrunks.instanceMatrix.needsUpdate = true;
-    if (allTrunks.instanceColor) allTrunks.instanceColor.needsUpdate = true;
-    group.add(allTrunks);
+  function commitBuilding(list, cx, cz, w, d, rotY, blockId) {
+    const cosR = Math.abs(Math.cos(rotY));
+    const sinR = Math.abs(Math.sin(rotY));
+    const hx = w * 0.5 * cosR + d * 0.5 * sinR;
+    const hz = w * 0.5 * sinR + d * 0.5 * cosR;
+    placedAABBs.push({ minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz });
+    list.push({ x: cx, z: cz, rotY, blockId });
   }
 
-  // --- 6. FOUR RESIDENTIAL TYPOLOGIES (INSTANCEDMESHES) + 12 MW_p ROOFTOP PV ARRAYS ---
-  const buildingRecords = [];
-  const facadeMaterials = [civicFacadeMat];
+  // Exact building targets (M3 = 3,093; +2 M4 Heroes = 3,095 total / 7,500 dwellings / 20,000 residents)
+  const TARGET_MID = 54;
+  const TARGET_LOW = 40;
+  const TARGET_TOWN = 2100;
+  const TARGET_DETACHED = 899;
 
-  function sampleRing(count, rMin, rMax, seedOffset, minSpacing = 2.6) {
-    const pts = [];
-    const minSq = minSpacing * minSpacing;
-    let attempt = 0;
-    while (pts.length < count && attempt < count * 14) {
-      attempt++;
-      const a = (attempt * 2.399963 + seedOffset) % (Math.PI * 2);
-      const frac = (attempt * 0.6180339) % 1;
-      const r = rMin + frac * (rMax - rMin);
-      const x = Math.cos(a) * r;
-      const z = Math.sin(a) * r;
-      if (isNearVaultPlaza(x, z, 8.7)) continue;
-      if (isNearRoadOrPark(r, a)) continue;
-      if (Math.hypot(x + 48, z - 22) < 10.2) continue;
+  const midRisePts = [];
+  const lowRisePts = [];
+  const townhousePts = [];
+  const detachedPts = [];
 
-      let overlap = false;
-      for (let j = 0; j < pts.length; j++) {
-        const dx = x - pts[j].x;
-        const dz = z - pts[j].z;
-        if (dx * dx + dz * dz < minSq) {
-          overlap = true;
-          break;
+  // Helper to scan a superblock strip with given grid step & rotation
+  function fillTypologyInBlock(list, targetCount, blockId, w, d, stepX, stepZ, rotY, gap, zoneFilter = null) {
+    const blk = blockMap.get(blockId);
+    if (!blk || list.length >= targetCount) return;
+    const b = blk.bounds;
+    for (let x = b.minX + 1.0 + w * 0.5; x <= b.maxX - 1.0 - w * 0.5; x += stepX) {
+      for (let z = b.minZ + 1.0 + d * 0.5; z <= b.maxZ - 1.0 - d * 0.5; z += stepZ) {
+        if (list.length >= targetCount) return;
+        if (zoneFilter && !zoneFilter(x, z)) continue;
+        if (canPlaceBuilding(x, z, w, d, rotY, b, gap)) {
+          commitBuilding(list, x, z, w, d, rotY, blockId);
         }
       }
-      if (overlap) continue;
-      pts.push({ x, z, angle: a });
     }
-    return pts;
   }
 
-  const midRisePts = sampleRing(55, 19.6, 34.4, 0.1, 3.6);
-  const lowRisePts = sampleRing(40, 30.8, 41.6, 1.2, 3.2);
-  const townhousePts = sampleRing(165, 42.6, 54.6, 2.4, 2.35);
-  const detachedPts = sampleRing(150, 56.2, 68.0, 3.7, 2.25);
+  // 6a. Mid-Rise Apartments (54 blocks, 5-7 fl., w=2.5, d=1.35): perimeter & plaza-framing bands
+  const midQuotas = [
+    ['B00', 10],
+    ['B01', 10],
+    ['B02', 7],
+    ['B11', 6],
+    ['B20', 10],
+    ['B21', 6],
+    ['B22', 5],
+  ];
+  let midGoal = 0;
+  for (let q = 0; q < midQuotas.length; q++) {
+    const [bId, cnt] = midQuotas[q];
+    midGoal += cnt;
+    const blk = blockMap.get(bId);
+    const b = blk.bounds;
+    // Try along North/South/West/East edges of the block first
+    for (let x = b.minX + 2.2; x <= b.maxX - 2.2 && midRisePts.length < midGoal; x += 3.4) {
+      for (const z of [b.minZ + 1.6, b.maxZ - 1.6]) {
+        if (midRisePts.length >= midGoal) break;
+        if (canPlaceBuilding(x, z, 2.5, 1.35, 0, b, 0.45)) {
+          commitBuilding(midRisePts, x, z, 2.5, 1.35, 0, bId);
+        }
+      }
+    }
+    for (let z = b.minZ + 3.2; z <= b.maxZ - 3.2 && midRisePts.length < midGoal; z += 3.4) {
+      for (const x of [b.minX + 1.6, b.maxX - 1.6]) {
+        if (midRisePts.length >= midGoal) break;
+        if (canPlaceBuilding(x, z, 2.5, 1.35, Math.PI / 2, b, 0.45)) {
+          commitBuilding(midRisePts, x, z, 2.5, 1.35, Math.PI / 2, bId);
+        }
+      }
+    }
+  }
+  for (let q = 0; q < midQuotas.length && midRisePts.length < TARGET_MID; q++) {
+    fillTypologyInBlock(midRisePts, TARGET_MID, midQuotas[q][0], 2.5, 1.35, 3.2, 2.4, 0, 0.40);
+  }
 
-  const flatRoofMat = new THREE.MeshStandardMaterial({
-    map: roofMembraneTex,
-    color: 0xffffff,
-    roughness: 0.78,
-    metalness: 0.10,
-  });
-  const bottomDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
-  const parapetMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.62,
-    metalness: 0.24,
-  });
-  const gabledRoofMat = new THREE.MeshStandardMaterial({
-    map: slateRoofTex,
-    color: 0xffffff,
-    roughness: 0.62,
-    metalness: 0.18,
-  });
+  // 6b. Low-Rise Apartments (40 blocks, 3-4 fl., w=1.95, d=1.15)
+  const lowQuotas = [
+    ['B00', 8],
+    ['B01', 8],
+    ['B02', 6],
+    ['B20', 8],
+    ['B21', 5],
+    ['B22', 5],
+  ];
+  let lowGoal = 0;
+  for (let q = 0; q < lowQuotas.length; q++) {
+    const [bId, cnt] = lowQuotas[q];
+    lowGoal += cnt;
+    fillTypologyInBlock(lowRisePts, lowGoal, bId, 1.95, 1.15, 2.8, 2.4, 0, 0.35);
+  }
+  for (let q = 0; q < lowQuotas.length && lowRisePts.length < TARGET_LOW; q++) {
+    fillTypologyInBlock(lowRisePts, TARGET_LOW, lowQuotas[q][0], 1.95, 1.15, 2.4, 2.0, 0, 0.30);
+  }
 
-  function makeFacadeMaterial(texSet) {
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: texSet.map,
-      emissive: new THREE.Color(0xffc978),
-      emissiveMap: texSet.emissiveMap,
-      emissiveIntensity: 0.06,
-      roughnessMap: texSet.roughnessMap,
-      roughness: 0.92,
-      metalness: 0.14,
-    });
+  // 6c. Townhouses (2,100 terraced units, 2-3 fl., w=0.52, d=0.86, pitchX=0.54, rowPitchZ=1.62)
+  // Terrace rows run E-W (rotY = 0) with 0.02 party-wall shadow gap and 0.76 pedestrian mews/garden gap between opposing rows.
+  const townBlocks = ['B00', 'B01', 'B02', 'B20', 'B21', 'B22', 'B11'];
+  const townTargets = [380, 380, 290, 380, 310, 320, 40];
+  let townCum = 0;
+  for (let tb = 0; tb < townBlocks.length; tb++) {
+    const bId = townBlocks[tb];
+    townCum = Math.min(TARGET_TOWN, townCum + townTargets[tb]);
+    const blk = blockMap.get(bId);
+    const b = blk.bounds;
+    // Place in left half & interior strips of each residential block, leaving space for detached homes
+    for (let z = b.minZ + 1.15; z <= b.maxZ - 1.15 && townhousePts.length < townCum; z += 1.62) {
+      for (let x = b.minX + 0.95; x <= b.maxX - 0.95 && townhousePts.length < townCum; x += 0.54) {
+        // Leave East/South portion of B00, B01, B20, B22, B02, B21 partly open for detached houses on first pass
+        if (bId !== 'B11' && x > b.maxX - 10.5 && z > b.minZ + 9.0) continue;
+        if (canPlaceBuilding(x, z, 0.52, 0.86, 0, b, 0.015)) {
+          commitBuilding(townhousePts, x, z, 0.52, 0.86, 0, bId);
+        }
+      }
+    }
+  }
+  // Pass 2: Fill any remaining townhouse quota across all residential blocks
+  for (let tb = 0; tb < townBlocks.length && townhousePts.length < TARGET_TOWN; tb++) {
+    const bId = townBlocks[tb];
+    const blk = blockMap.get(bId);
+    const b = blk.bounds;
+    for (let z = b.minZ + 1.10; z <= b.maxZ - 1.10 && townhousePts.length < TARGET_TOWN; z += 1.56) {
+      for (let x = b.minX + 0.92; x <= b.maxX - 0.92 && townhousePts.length < TARGET_TOWN; x += 0.54) {
+        if (canPlaceBuilding(x, z, 0.52, 0.86, 0, b, 0.015)) {
+          commitBuilding(townhousePts, x, z, 0.52, 0.86, 0, bId);
+        }
+      }
+    }
+  }
+
+  // 6d. Detached Houses (899 homes, 2-3 fl., w=0.72, d=0.72, plot pitch=1.02x1.02)
+  const detBlocks = ['B22', 'B02', 'B21', 'B00', 'B01', 'B20', 'B11'];
+  for (let db = 0; db < detBlocks.length && detachedPts.length < TARGET_DETACHED; db++) {
+    fillTypologyInBlock(detachedPts, TARGET_DETACHED, detBlocks[db], 0.72, 0.72, 1.02, 1.02, 0, 0.18);
+  }
+  // Finer pass if needed
+  for (let db = 0; db < detBlocks.length && detachedPts.length < TARGET_DETACHED; db++) {
+    fillTypologyInBlock(detachedPts, TARGET_DETACHED, detBlocks[db], 0.70, 0.70, 0.92, 0.92, 0, 0.14);
+  }
+
+  // --- Build Facade Materials & InstancedMeshes for the 4 Residential Typologies ---
+  const midRiseTex = createFacadeTextureSet(
+    { cols: 6, rows: 7, wallBase: '#dfd6c9', spandrel: '#8b6c4e', finColor: '#6d5239', glassTop: '#2c4a70', glassBot: '#14243b', litChance: 0.62, seed: 11 },
+    trackTex
+  );
+  const lowRiseTex = createFacadeTextureSet(
+    { cols: 5, rows: 4, wallBase: '#d4dbe0', spandrel: '#7d6552', finColor: '#5c4a3a', glassTop: '#284566', glassBot: '#15253a', litChance: 0.58, seed: 22 },
+    trackTex
+  );
+  const townTex = createFacadeTextureSet(
+    { cols: 3, rows: 3, wallBase: '#ccb8a6', spandrel: '#7d5a47', finColor: '#5e4437', glassTop: '#2a405c', glassBot: '#162538', litChance: 0.56, seed: 33, groundRetail: false, balconyLines: false },
+    trackTex
+  );
+  const detachedTex = createFacadeTextureSet(
+    { cols: 3, rows: 2, wallBase: '#e4dfd6', spandrel: '#96775a', finColor: '#755c44', glassTop: '#2d4b6e', glassBot: '#182b42', litChance: 0.54, seed: 44, groundRetail: false, balconyLines: false },
+    trackTex
+  );
+
+  const facadeMaterials = [civicFacadeMat];
+  function makeFacadeMaterial(texSet, bumpTex = null) {
+    const mat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: texSet.map,
+        bumpMap: bumpTex,
+        bumpScale: bumpTex ? 0.018 : 0,
+        emissive: new THREE.Color(0xffc978),
+        emissiveMap: texSet.emissiveMap,
+        emissiveIntensity: 0.06,
+        roughnessMap: texSet.roughnessMap,
+        roughness: 0.90,
+        metalness: 0.12,
+      })
+    );
     facadeMaterials.push(mat);
     return mat;
   }
+
+  const buildingRecords = [];
+  const sedumPadRecords = [];
+  const roofPalette = [0x64748b, 0x526277, 0x717d8c, 0x4b5563];
+  const zoneWeights = CONSTANTS.DC.VAULT_ZONE_WEIGHTS;
 
   function buildTypology({
     pts,
@@ -1449,59 +1721,62 @@ export function createDistrict(scene) {
     hVar,
     d,
     texSet,
+    bumpTex = null,
     paletteHexes,
     addPv = false,
     pvEvery = 1,
     roofStyle = 'parapet',
+    addSedum = false,
   }) {
     if (pts.length === 0) return;
 
-    const facadeMat = makeFacadeMaterial(texSet);
-    const boxMats = [facadeMat, facadeMat, flatRoofMat, bottomDarkMat, facadeMat, facadeMat];
-
-    const mesh = tagInspectable(
-      new THREE.InstancedMesh(new THREE.BoxGeometry(w, 1, d), boxMats, pts.length),
-      'residential_district'
-    );
+    const facadeMat = makeFacadeMaterial(texSet, bumpTex);
+    const bodyGeom = trackGeom(new THREE.BoxGeometry(w, 1, d));
+    let boxMatOrMats = facadeMat;
+    if (roofStyle === 'parapet') {
+      // Collapse BoxGeometry's 6 per-face groups into 2 material slots: sides/bottom (0) + flat roof (1)
+      const gList = bodyGeom.groups;
+      for (let gi = 0; gi < gList.length; gi++) {
+        gList[gi].materialIndex = gi === 2 ? 1 : 0;
+      }
+      boxMatOrMats = [facadeMat, M.ggbsConcrete];
+    }
+    const mesh = registerPickable(new THREE.InstancedMesh(bodyGeom, boxMatOrMats, pts.length), 'residential_district');
     mesh.castShadow = true;
     mesh.receiveShadow = true;
 
     const baseColors = new Array(pts.length);
     const zoneIndices = new Uint8Array(pts.length);
 
-    let roofTopDetailMesh = null;
+    let roofDetailMesh = null;
     let roofBaseColors = null;
-    const roofPalette = [0x64748b, 0x526277, 0x717d8c, 0x4b5563];
-
     if (roofStyle === 'parapet') {
-      // Merge parapet rim + penthouse mechanical core into 1 InstancedMesh per typology (halves rooftop draw calls)
-      const parapetPenthouseGeom = mergeStaticGeometries([
-        { geom: new THREE.BoxGeometry(w + 0.16, 0.22, d + 0.16), pos: [0, 0.09, 0] },
-        { geom: new THREE.BoxGeometry(w * 0.34, 0.62, d * 0.42), pos: [w * 0.24, 0.38, 0] },
-      ]);
-      roofTopDetailMesh = tagInspectable(
-        new THREE.InstancedMesh(parapetPenthouseGeom, parapetMat, pts.length),
+      const parapetGeom = trackGeom(
+        mergeStaticGeometries([
+          { geom: new THREE.BoxGeometry(w + 0.14, 0.20, d + 0.14), pos: [0, 0.08, 0] },
+          { geom: new THREE.BoxGeometry(w * 0.30, 0.52, d * 0.38), pos: [w * 0.24, 0.34, 0] },
+        ])
+      );
+      roofDetailMesh = registerPickable(
+        new THREE.InstancedMesh(parapetGeom, M.ggbsConcrete, pts.length),
         'residential_district'
       );
-      roofTopDetailMesh.castShadow = true;
+      roofDetailMesh.castShadow = true;
       roofBaseColors = new Array(pts.length);
     } else if (roofStyle === 'pitched') {
-      roofTopDetailMesh = tagInspectable(
-        new THREE.InstancedMesh(createGabledRoofGeometry(w, d, 0.72), gabledRoofMat, pts.length),
-        'residential_district'
-      );
-      roofTopDetailMesh.castShadow = true;
-      roofTopDetailMesh.receiveShadow = true;
+      const gableGeom = trackGeom(createGabledRoofGeometry(w, d, 0.56));
+      roofDetailMesh = registerPickable(new THREE.InstancedMesh(gableGeom, M.slate, pts.length), 'residential_district');
+      roofDetailMesh.castShadow = true;
+      roofDetailMesh.receiveShadow = true;
       roofBaseColors = new Array(pts.length);
     }
 
     for (let idx = 0; idx < pts.length; idx++) {
       const pt = pts[idx];
       const h = hMin + (((idx * 37 + 13) % 100) / 100) * hVar;
-      const rotY = -pt.angle + Math.PI / 2;
 
-      SCRATCH_DUMMY.position.set(pt.x, h / 2 + 0.04, pt.z);
-      SCRATCH_DUMMY.rotation.set(0, rotY, 0);
+      SCRATCH_DUMMY.position.set(pt.x, h * 0.5 + 0.04, pt.z);
+      SCRATCH_DUMMY.rotation.set(0, pt.rotY, 0);
       SCRATCH_DUMMY.scale.set(1, h, 1);
       SCRATCH_DUMMY.updateMatrix();
       mesh.setMatrixAt(idx, SCRATCH_DUMMY.matrix);
@@ -1522,39 +1797,92 @@ export function createDistrict(scene) {
       }
       zoneIndices[idx] = bestZone;
 
+      const flip = idx % 2 === 0 ? 0 : Math.PI;
+      const penthouseDir = flip === 0 ? 1 : -1;
+
       if (roofStyle === 'parapet') {
-        const flip = idx % 2 === 0 ? 0 : Math.PI;
         SCRATCH_DUMMY.position.set(pt.x, h + 0.04, pt.z);
-        SCRATCH_DUMMY.rotation.set(0, rotY + flip, 0);
+        SCRATCH_DUMMY.rotation.set(0, pt.rotY + flip, 0);
         SCRATCH_DUMMY.scale.set(1, 1, 1);
         SCRATCH_DUMMY.updateMatrix();
-        roofTopDetailMesh.setMatrixAt(idx, SCRATCH_DUMMY.matrix);
-        const pCol = new THREE.Color(0x94a3b8);
-        roofTopDetailMesh.setColorAt(idx, pCol);
+        roofDetailMesh.setMatrixAt(idx, SCRATCH_DUMMY.matrix);
+        const pCol = new THREE.Color(0xcbd5e1);
+        roofDetailMesh.setColorAt(idx, pCol);
         roofBaseColors[idx] = pCol;
       } else if (roofStyle === 'pitched') {
         SCRATCH_DUMMY.position.set(pt.x, h + 0.04, pt.z);
-        SCRATCH_DUMMY.rotation.set(0, rotY, 0);
+        SCRATCH_DUMMY.rotation.set(0, pt.rotY, 0);
         SCRATCH_DUMMY.scale.set(1, 1, 1);
         SCRATCH_DUMMY.updateMatrix();
-        roofTopDetailMesh.setMatrixAt(idx, SCRATCH_DUMMY.matrix);
+        roofDetailMesh.setMatrixAt(idx, SCRATCH_DUMMY.matrix);
         const rCol = new THREE.Color(roofPalette[idx % roofPalette.length]);
-        roofTopDetailMesh.setColorAt(idx, rCol);
+        roofDetailMesh.setColorAt(idx, rCol);
         roofBaseColors[idx] = rCol;
       }
 
-      if (addPv && idx % pvEvery === 0) {
-        const cosR = Math.cos(rotY);
-        const sinR = Math.sin(rotY);
-        const pvOff = roofStyle === 'parapet' ? -w * 0.14 * (idx % 2 === 0 ? 1 : -1) : 0;
-        pvRecords.push({
-          x: pt.x + pvOff * cosR,
-          y: h + (roofStyle === 'parapet' ? 0.34 : 0.46),
-          z: pt.z - pvOff * sinR,
-          rotY,
-          w: w * (roofStyle === 'parapet' ? 0.56 : 0.62),
-          d: d * 0.64,
+      // Strict separation: odd parapet blocks get blue-green sedum opposite penthouse; even parapet blocks stay inert PV
+      const isSedumBlock = roofStyle === 'parapet' && addSedum && idx % 2 === 1;
+      if (isSedumBlock) {
+        const cosR = Math.cos(pt.rotY);
+        const sinR = Math.sin(pt.rotY);
+        const sOff = -penthouseDir * w * 0.20;
+        sedumPadRecords.push({
+          x: pt.x + sOff * cosR,
+          y: h + 0.275,
+          z: pt.z - sOff * sinR,
+          rotY: pt.rotY,
+          w: w * 0.46,
+          d: d * 0.72,
         });
+      }
+
+      const isPvBlock = addPv && (roofStyle === 'parapet' ? (!addSedum || idx % 2 === 0) && idx % pvEvery === 0 : idx % pvEvery === 0);
+      if (isPvBlock) {
+        const cosR = Math.cos(pt.rotY);
+        const sinR = Math.sin(pt.rotY);
+        if (roofStyle === 'parapet') {
+          const pvOff = -penthouseDir * w * 0.20;
+          pushFlatPv({
+            x: pt.x + pvOff * cosR,
+            roofTopY: h + 0.22,
+            z: pt.z - pvOff * sinR,
+            rotY: pt.rotY,
+            w: w * 0.46,
+            d: d * 0.64,
+          });
+        } else {
+          // Mount pitched-roof PV coplanar onto the +X gable slope (ridge at x=0, eaves at x=+-0.54*w)
+          const gableRidgeH = 0.56;
+          const halfRun = w * 0.54;
+          const slopeLen = Math.hypot(halfRun, gableRidgeH);
+          const pitchAngle = Math.atan2(gableRidgeH, halfRun);
+          const nx = gableRidgeH / slopeLen;
+          const ny = halfRun / slopeLen;
+          const midLocalX = halfRun * 0.5;
+          const midLocalY = gableRidgeH * 0.5;
+          const fLocalX = midLocalX + nx * 0.025;
+          const fLocalY = midLocalY + ny * 0.025;
+          const pLocalX = midLocalX + nx * 0.068;
+          const pLocalY = midLocalY + ny * 0.068;
+          const pw = slopeLen * 0.68;
+          const pd = d * 0.72;
+          pvRecords.push({
+            x: pt.x + pLocalX * cosR,
+            y: h + 0.04 + pLocalY,
+            z: pt.z - pLocalX * sinR,
+            rotX: 0,
+            rotY: pt.rotY,
+            rotZ: -pitchAngle,
+            w: pw,
+            d: pd,
+            frameX: pt.x + fLocalX * cosR,
+            frameY: h + 0.04 + fLocalY,
+            frameZ: pt.z - fLocalX * sinR,
+            frameRotX: 0,
+            frameRotZ: -pitchAngle,
+            frameScaleY: 0.32,
+          });
+        }
       }
     }
 
@@ -1563,257 +1891,313 @@ export function createDistrict(scene) {
     group.add(mesh);
     buildingRecords.push({ mesh, count: pts.length, baseColors, zoneIndices });
 
-    if (roofTopDetailMesh) {
-      roofTopDetailMesh.instanceMatrix.needsUpdate = true;
-      if (roofTopDetailMesh.instanceColor) roofTopDetailMesh.instanceColor.needsUpdate = true;
-      group.add(roofTopDetailMesh);
-      buildingRecords.push({ mesh: roofTopDetailMesh, count: pts.length, baseColors: roofBaseColors, zoneIndices });
+    if (roofDetailMesh) {
+      roofDetailMesh.instanceMatrix.needsUpdate = true;
+      if (roofDetailMesh.instanceColor) roofDetailMesh.instanceColor.needsUpdate = true;
+      group.add(roofDetailMesh);
+      buildingRecords.push({ mesh: roofDetailMesh, count: pts.length, baseColors: roofBaseColors, zoneIndices });
     }
   }
 
   buildTypology({
     pts: midRisePts,
-    w: 3.7,
-    hMin: 5.4,
-    hVar: 2.5,
-    d: 2.5,
+    w: 2.5,
+    hMin: 4.8,
+    hVar: 2.0,
+    d: 1.35,
     texSet: midRiseTex,
-    paletteHexes: [0xf5f0e6, 0xebe6dd, 0xe5ebf2, 0xf2ece1],
+    bumpTex: T.brickBump || null,
+    paletteHexes: [0xf5ede2, 0xeae2d5, 0xe5ebf2, 0xdcd2c4],
     addPv: true,
     pvEvery: 1,
     roofStyle: 'parapet',
+    addSedum: true,
   });
   buildTypology({
     pts: lowRisePts,
-    w: 3.25,
-    hMin: 3.3,
-    hVar: 1.3,
-    d: 2.25,
+    w: 1.95,
+    hMin: 2.8,
+    hVar: 1.15,
+    d: 1.15,
     texSet: lowRiseTex,
+    bumpTex: T.sandstoneBump || null,
     paletteHexes: [0xeae5dc, 0xe2e8f0, 0xdfd8cc, 0xdce5ee],
     addPv: true,
-    pvEvery: 1,
+    pvEvery: 2,
     roofStyle: 'parapet',
+    addSedum: true,
   });
   buildTypology({
     pts: townhousePts,
-    w: 2.15,
-    hMin: 2.0,
-    hVar: 0.72,
-    d: 1.55,
+    w: 0.52,
+    hMin: 1.95,
+    hVar: 0.58,
+    d: 0.86,
     texSet: townTex,
-    paletteHexes: [0xe6d8c9, 0xdccbb8, 0xd8dee6, 0xe5d6c5],
+    bumpTex: T.brickBump || null,
+    paletteHexes: [0xd99e82, 0xc78b70, 0xe6d8c9, 0xd8cbb8, 0xc8d2dc],
     addPv: true,
     pvEvery: 3,
-    roofStyle: 'parapet',
+    roofStyle: 'pitched',
+    addSedum: false,
   });
   buildTypology({
     pts: detachedPts,
-    w: 1.75,
-    hMin: 1.55,
+    w: 0.72,
+    hMin: 1.60,
     hVar: 0.52,
-    d: 1.55,
+    d: 0.72,
     texSet: detachedTex,
-    paletteHexes: [0xf0ece3, 0xe8e2d8, 0xe2e8ee, 0xeee6da],
-    addPv: false,
+    bumpTex: T.sandstoneBump || null,
+    paletteHexes: [0xf2ece1, 0xe8e2d8, 0xe2e8ee, 0xeee6da],
+    addPv: true,
+    pvEvery: 3,
     roofStyle: 'pitched',
+    addSedum: false,
   });
 
-  // 12 MW_p Rooftop Solar PV Arrays + Angled Mounting Frames
-  const pvMat = new THREE.MeshStandardMaterial({
-    map: pvTex,
-    color: 0xdbeafe,
-    emissive: 0x1d4ed8,
-    emissiveIntensity: 0.16,
-    roughness: 0.14,
-    metalness: 0.76,
-  });
-  const pvFrameMat = new THREE.MeshStandardMaterial({
-    color: 0x475569,
-    roughness: 0.45,
-    metalness: 0.78,
-  });
+  // Blue-green planted sedum roof terraces on apartment roofs
+  if (sedumPadRecords.length > 0) {
+    const sedumInst = registerPickable(
+      new THREE.InstancedMesh(trackGeom(new THREE.BoxGeometry(1, 0.12, 1)), M.sedumRoof, sedumPadRecords.length),
+      'residential_district'
+    );
+    for (let i = 0; i < sedumPadRecords.length; i++) {
+      const sr = sedumPadRecords[i];
+      SCRATCH_DUMMY.position.set(sr.x, sr.y, sr.z);
+      SCRATCH_DUMMY.rotation.set(0, sr.rotY, 0);
+      SCRATCH_DUMMY.scale.set(sr.w, 1, sr.d);
+      SCRATCH_DUMMY.updateMatrix();
+      sedumInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    }
+    sedumInst.instanceMatrix.needsUpdate = true;
+    group.add(sedumInst);
+  }
 
+  // 12 MWp Rooftop Solar PV Arrays (using slatePv base + emissive solar shimmer)
+  const pvMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: T.slatePvMap || null,
+      bumpMap: T.slatePvBump || null,
+      bumpScale: 0.015,
+      roughnessMap: T.slatePvRoughness || null,
+      emissive: new THREE.Color(0x1d4ed8),
+      emissiveIntensity: 0.16,
+      roughness: 0.18,
+      metalness: 0.65,
+    })
+  );
   if (pvRecords.length > 0) {
-    const pvMesh = tagInspectable(
-      new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.08, 1), pvMat, pvRecords.length),
+    const pvMesh = registerPickable(
+      new THREE.InstancedMesh(trackGeom(new THREE.BoxGeometry(1, 0.06, 1)), pvMat, pvRecords.length),
       'rooftop_pv'
     );
-    const pvFrames = tagInspectable(
-      new THREE.InstancedMesh(new THREE.BoxGeometry(0.92, 0.16, 0.65), pvFrameMat, pvRecords.length),
+    const pvFrames = registerPickable(
+      new THREE.InstancedMesh(trackGeom(new THREE.BoxGeometry(0.92, 0.12, 0.65)), M.brushedSteel, pvRecords.length),
       'rooftop_pv'
     );
-
-    const pvWhite = new THREE.Color(0xffffff);
-    const frameCol = new THREE.Color(0x64748b);
     for (let idx = 0; idx < pvRecords.length; idx++) {
       const p = pvRecords[idx];
-      SCRATCH_DUMMY.rotation.order = 'XYZ';
-      SCRATCH_DUMMY.position.set(p.x, p.y - 0.10, p.z);
-      SCRATCH_DUMMY.rotation.set(0, p.rotY, 0);
-      SCRATCH_DUMMY.scale.set(p.w, 1, p.d);
+      SCRATCH_DUMMY.rotation.order = 'YXZ';
+      SCRATCH_DUMMY.position.set(p.frameX ?? p.x, p.frameY ?? p.y - 0.08, p.frameZ ?? p.z);
+      SCRATCH_DUMMY.rotation.set(p.frameRotX ?? 0, p.rotY, p.frameRotZ ?? 0);
+      SCRATCH_DUMMY.scale.set(p.w, p.frameScaleY ?? 1, p.d);
       SCRATCH_DUMMY.updateMatrix();
       pvFrames.setMatrixAt(idx, SCRATCH_DUMMY.matrix);
-      pvFrames.setColorAt(idx, frameCol);
 
       SCRATCH_DUMMY.rotation.order = 'YXZ';
       SCRATCH_DUMMY.position.set(p.x, p.y, p.z);
-      SCRATCH_DUMMY.rotation.set(0.24, p.rotY, 0);
+      SCRATCH_DUMMY.rotation.set(p.rotX ?? 0.24, p.rotY, p.rotZ ?? 0);
       SCRATCH_DUMMY.scale.set(p.w, 1, p.d);
       SCRATCH_DUMMY.updateMatrix();
       pvMesh.setMatrixAt(idx, SCRATCH_DUMMY.matrix);
-      pvMesh.setColorAt(idx, pvWhite);
     }
     SCRATCH_DUMMY.rotation.order = 'XYZ';
     pvMesh.instanceMatrix.needsUpdate = true;
-    if (pvMesh.instanceColor) pvMesh.instanceColor.needsUpdate = true;
     pvFrames.instanceMatrix.needsUpdate = true;
-    if (pvFrames.instanceColor) pvFrames.instanceColor.needsUpdate = true;
     group.add(pvFrames, pvMesh);
   }
 
-  // --- 7. 12 STREAMLINED AUTONOMOUS 6G V2X PODS (BATCHED TO 6 INSTANCEDMESH DRAW CALLS) ---
-  const podsGroup = tagInspectable(new THREE.Group(), 'autonomous_pods');
-  group.add(podsGroup);
+  // =========================================================================
+  // 7. INSTANCED MULTI-TIER TREES (PARK, POCKET PARKS, PLAZA PERIMETERS & AVENUES)
+  // =========================================================================
+  const treeRng = seededRand(808);
+  const deciduousTrees = [];
+  const coniferTrees = [];
+  const streetPlazaTreeCoords = [];
 
-  const podCount = 12;
-  const podHullMat = new THREE.MeshStandardMaterial({
-    color: 0xf1f5f9,
-    roughness: 0.22,
-    metalness: 0.42,
-  });
-  const podSkirtMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
-    roughness: 0.55,
-    metalness: 0.50,
-  });
-  const podGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0f172a,
-    roughness: 0.08,
-    metalness: 0.20,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-  });
-  const podHeadlightMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: 0xf8fafc,
-    emissiveIntensity: 1.9,
-    roughness: 0.15,
-  });
-  const podTaillightMat = new THREE.MeshStandardMaterial({
-    color: 0xff2244,
-    emissive: 0xff1e3c,
-    emissiveIntensity: 1.85,
-    roughness: 0.2,
-  });
-  const podLidarMat = new THREE.MeshStandardMaterial({
-    color: 0x22d3ee,
-    emissive: 0x22d3ee,
-    emissiveIntensity: 1.75,
-    roughness: 0.15,
-  });
-
-  // Merge each pod material's static sub-parts into 1 rigid geometry -> 6 InstancedMeshes total (down from 168 draw calls)
-  const podSkirtGeom = mergeStaticGeometries([
-    { geom: new THREE.BoxGeometry(0.94, 0.22, 1.72), pos: [0, 0.21, 0] },
-    { geom: new THREE.CylinderGeometry(0.16, 0.20, 0.10, 12), pos: [0, 0.96, 0.12] },
-  ]);
-  const podHullGeom = mergeStaticGeometries([
-    { geom: new THREE.BoxGeometry(0.98, 0.34, 1.62), pos: [0, 0.44, 0] },
-    { geom: new THREE.CylinderGeometry(0.46, 0.49, 0.34, 12), pos: [0, 0.44, 0.80], scale: [1.0, 1.0, 0.58] },
-    { geom: new THREE.CylinderGeometry(0.46, 0.49, 0.34, 12), pos: [0, 0.44, -0.80], scale: [1.0, 1.0, 0.58] },
-    { geom: new THREE.BoxGeometry(0.76, 0.08, 1.18), pos: [0, 0.89, 0] },
-  ]);
-  const podGlassGeom = mergeStaticGeometries([
-    { geom: new THREE.BoxGeometry(0.88, 0.30, 1.24), pos: [0, 0.72, 0] },
-    { geom: new THREE.CylinderGeometry(0.40, 0.44, 0.29, 12), pos: [0, 0.72, 0.60], scale: [1.0, 1.0, 0.52] },
-    { geom: new THREE.CylinderGeometry(0.40, 0.44, 0.29, 12), pos: [0, 0.72, -0.60], scale: [1.0, 1.0, 0.52] },
-  ]);
-  const podHeadlightGeom = mergeStaticGeometries([
-    { geom: new THREE.BoxGeometry(0.24, 0.08, 0.08), pos: [-0.28, 0.45, 1.05] },
-    { geom: new THREE.BoxGeometry(0.24, 0.08, 0.08), pos: [0.28, 0.45, 1.05] },
-  ]);
-  const podTaillightGeom = new THREE.BoxGeometry(0.74, 0.075, 0.08);
-  podTaillightGeom.translate(0, 0.46, -1.05);
-  podTaillightGeom.computeBoundingBox();
-  const podLidarGeom = mergeStaticGeometries([
-    { geom: new THREE.CylinderGeometry(0.15, 0.15, 0.07, 12), pos: [0, 1.02, 0.12] },
-    { geom: new THREE.BoxGeometry(0.03, 0.045, 1.15), pos: [-0.495, 0.55, 0] },
-    { geom: new THREE.BoxGeometry(0.03, 0.045, 1.15), pos: [0.495, 0.55, 0] },
-  ]);
-
-  const podMeshes = [
-    tagInspectable(new THREE.InstancedMesh(podSkirtGeom, podSkirtMat, podCount), 'autonomous_pods'),
-    tagInspectable(new THREE.InstancedMesh(podHullGeom, podHullMat, podCount), 'autonomous_pods'),
-    tagInspectable(new THREE.InstancedMesh(podGlassGeom, podGlassMat, podCount), 'autonomous_pods'),
-    tagInspectable(new THREE.InstancedMesh(podHeadlightGeom, podHeadlightMat, podCount), 'autonomous_pods'),
-    tagInspectable(new THREE.InstancedMesh(podTaillightGeom, podTaillightMat, podCount), 'autonomous_pods'),
-    tagInspectable(new THREE.InstancedMesh(podLidarGeom, podLidarMat, podCount), 'autonomous_pods'),
-  ];
-  podMeshes[1].castShadow = true;
-  for (let i = 0; i < podMeshes.length; i++) {
-    podMeshes[i].frustumCulled = false;
-    podsGroup.add(podMeshes[i]);
+  // 7a. District Park (B12) trees — strictly outside ponds, pavilion, and Hero camera corridors
+  for (let i = 0; i < 290; i++) {
+    const tx = pk.minX + 1.8 + ((i * 17.31) % (pk.width - 3.6));
+    const tz = pk.minZ + 1.8 + ((i * 11.73) % (pk.depth - 3.6));
+    if (isInParkPondOrPavilion(tx, tz)) continue;
+    if (isInHeroCameraCorridor(tx, tz)) continue;
+    if (Math.abs(tz - pk.z) < 1.2 || Math.abs(tx - (pk.x - 6.0)) < 1.2) continue;
+    const rec = { x: tx, z: tz, yBase: 0.06, scale: 0.80 + treeRng() * 0.45, tint: treeRng() };
+    if (i % 3 === 0) coniferTrees.push(rec);
+    else deciduousTrees.push(rec);
   }
 
-  const pods = Array.from({ length: podCount }, (_, i) => {
-    const isInner = i % 2 === 0;
-    return {
-      ringRadius: (isInner ? 16.0 : 38.0) + (isInner ? (i % 4 === 0 ? 0.65 : -0.65) : (i % 4 === 1 ? 0.72 : -0.72)),
-      baseAngle: (i / podCount) * Math.PI * 2,
-      speed: isInner ? 0.23 : -0.14,
-    };
-  });
+  // 7b. Plaza Perimeter Trees (outside vaultBounds AND outside exclusionBounds via isPointExcluded(x, z, 0.35) === false)
+  function tryAddStreetPlazaTree(tx, tz, isConifer = false, scaleBase = 0.72) {
+    if (layout.isPointExcluded(tx, tz, 0.35)) return false;
+    if (isInHeroCameraCorridor(tx, tz)) return false;
+    for (let i = 0; i < placedAABBs.length; i++) {
+      const pb = placedAABBs[i];
+      if (tx >= pb.minX - 0.35 && tx <= pb.maxX + 0.35 && tz >= pb.minZ - 0.35 && tz <= pb.maxZ + 0.35) {
+        return false;
+      }
+    }
+    for (let i = 0; i < ppBenchAABBs.length; i++) {
+      const bb = ppBenchAABBs[i];
+      if (tx >= bb.minX - 0.30 && tx <= bb.maxX + 0.30 && tz >= bb.minZ - 0.30 && tz <= bb.maxZ + 0.30) {
+        return false;
+      }
+    }
+    const rec = { x: tx, z: tz, yBase: 0.05, scale: scaleBase + treeRng() * 0.25, tint: treeRng() };
+    if (isConifer) coniferTrees.push(rec);
+    else deciduousTrees.push(rec);
+    streetPlazaTreeCoords.push({ x: tx, z: tz });
+    return true;
+  }
 
-  // Dual-Glow V2X Optical Beams + Traveling Data Pulses
-  const v2xCorePositions = new Float32Array(podCount * 2 * 3);
-  const v2xCoreGeom = new THREE.BufferGeometry();
-  v2xCoreGeom.setAttribute('position', new THREE.BufferAttribute(v2xCorePositions, 3));
-  const v2xCoreLines = new THREE.LineSegments(
-    v2xCoreGeom,
-    new THREE.LineBasicMaterial({
-      color: 0x22d3ee,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
-  v2xCoreLines.frustumCulled = false;
-  podsGroup.add(v2xCoreLines);
+  for (let v = 0; v < vaultCount; v++) {
+    const vp = vaults[v];
+    // Candidate ring just outside exclusionBounds (|dx|=11.45 or |dz|=9.45) and outside vaultBounds
+    const offsets = [
+      [-11.45, -4.5],
+      [-11.45, 4.5],
+      [11.45, -4.5],
+      [11.45, 4.5],
+      [-5.5, -9.45],
+      [5.5, -9.45],
+      [-5.5, 9.45],
+      [5.5, 9.45],
+    ];
+    for (let k = 0; k < offsets.length; k++) {
+      tryAddStreetPlazaTree(vp.x + offsets[k][0], vp.z + offsets[k][1], (v + k) % 4 === 0, 0.68);
+    }
+  }
 
-  const v2xAuraPositions = new Float32Array(podCount * 2 * 3);
-  const v2xAuraGeom = new THREE.BufferGeometry();
-  v2xAuraGeom.setAttribute('position', new THREE.BufferAttribute(v2xAuraPositions, 3));
-  const v2xAuraLines = new THREE.LineSegments(
-    v2xAuraGeom,
-    new THREE.LineBasicMaterial({
-      color: 0xa855f7,
-      transparent: true,
-      opacity: 0.55,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
-  v2xAuraLines.frustumCulled = false;
-  podsGroup.add(v2xAuraLines);
+  // 7c. Pocket Park trees (inside each pocket park, outside exclusions, buildings & benches)
+  for (let i = 0; i < pocketParks.length; i++) {
+    const pp = pocketParks[i];
+    tryAddStreetPlazaTree(pp.x - 1.25, pp.z - 1.55, false, 0.72);
+    tryAddStreetPlazaTree(pp.x + 1.15, pp.z - 1.35, i % 2 === 0, 0.70);
+    tryAddStreetPlazaTree(pp.x - 1.15, pp.z + 1.35, true, 0.66);
+  }
 
-  const v2xPulseCount = podCount * 2;
-  const v2xPulseMesh = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.18, 8, 8),
-    new THREE.MeshBasicMaterial({
-      color: 0x67e8f9,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }),
-    v2xPulseCount
-  );
-  v2xPulseMesh.frustumCulled = false;
-  podsGroup.add(v2xPulseMesh);
+  // 7d. Perimeter & Interior Avenue Boulevard Trees (strictly outside exclusions & roadways)
+  for (let x = -66; x <= 66; x += 9.5) {
+    if (Math.abs(Math.abs(x) - 24) < 3.0) continue;
+    tryAddStreetPlazaTree(x, -57.5, Math.abs(x) % 2 < 1, 0.76);
+    tryAddStreetPlazaTree(x, 57.5, Math.abs(x) % 2 >= 1, 0.76);
+  }
+  for (let z = -50; z <= 50; z += 9.5) {
+    if (Math.abs(Math.abs(z) - 19) < 3.0) continue;
+    tryAddStreetPlazaTree(-72.5, z, false, 0.75);
+    tryAddStreetPlazaTree(72.5, z, true, 0.75);
+  }
 
-  // --- LIVE UPDATE STATE (ZERO PER-FRAME ALLOCATIONS) ---
+  const foliageMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, metalness: 0.02 }));
+  const totalTrees = deciduousTrees.length + coniferTrees.length;
+  if (totalTrees > 0) {
+    const allTrunks = new THREE.InstancedMesh(
+      trackGeom(new THREE.CylinderGeometry(0.10, 0.16, 1.05, 6)),
+      M.timber,
+      totalTrees
+    );
+    let tIdx = 0;
+
+    if (deciduousTrees.length > 0) {
+      const decCrownGeom = trackGeom(
+        mergeStaticGeometries([
+          { geom: new THREE.IcosahedronGeometry(0.85, 1), pos: [0, 1.45, 0], scale: [1.05, 0.85, 1.0] },
+          { geom: new THREE.IcosahedronGeometry(0.60, 1), pos: [0.18, 2.02, 0.10], scale: [0.92, 0.82, 0.92] },
+        ])
+      );
+      const decCrowns = new THREE.InstancedMesh(decCrownGeom, foliageMat, deciduousTrees.length);
+      decCrowns.castShadow = true;
+      decCrowns.receiveShadow = true;
+      const decPalette = [0x1f7a3e, 0x2d8a4e, 0x3f8f45, 0x256d42, 0x4b9452];
+      for (let i = 0; i < deciduousTrees.length; i++) {
+        const t = deciduousTrees[i];
+        SCRATCH_DUMMY.rotation.set(0, t.tint * Math.PI * 2, 0);
+        SCRATCH_DUMMY.scale.setScalar(t.scale);
+        SCRATCH_DUMMY.position.set(t.x, t.yBase + 0.50 * t.scale, t.z);
+        SCRATCH_DUMMY.updateMatrix();
+        allTrunks.setMatrixAt(tIdx, SCRATCH_DUMMY.matrix);
+        allTrunks.setColorAt(tIdx, SCRATCH_COLOR.setHex(0x6b4c3b));
+        tIdx++;
+
+        SCRATCH_DUMMY.position.set(t.x, t.yBase, t.z);
+        SCRATCH_DUMMY.updateMatrix();
+        decCrowns.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+        decCrowns.setColorAt(i, SCRATCH_COLOR.setHex(decPalette[i % decPalette.length]));
+      }
+      decCrowns.instanceMatrix.needsUpdate = true;
+      if (decCrowns.instanceColor) decCrowns.instanceColor.needsUpdate = true;
+      group.add(decCrowns);
+    }
+
+    if (coniferTrees.length > 0) {
+      const conCrownGeom = trackGeom(
+        mergeStaticGeometries([
+          { geom: new THREE.ConeGeometry(0.78, 1.60, 7), pos: [0, 1.38, 0] },
+          { geom: new THREE.ConeGeometry(0.55, 1.40, 7), pos: [0, 2.18, 0] },
+        ])
+      );
+      const conCrowns = new THREE.InstancedMesh(conCrownGeom, foliageMat, coniferTrees.length);
+      conCrowns.castShadow = true;
+      const conPalette = [0x14532d, 0x166534, 0x1b5e3a, 0x11492b];
+      for (let i = 0; i < coniferTrees.length; i++) {
+        const t = coniferTrees[i];
+        SCRATCH_DUMMY.rotation.set(0, t.tint * Math.PI * 2, 0);
+        SCRATCH_DUMMY.scale.setScalar(t.scale);
+        SCRATCH_DUMMY.position.set(t.x, t.yBase + 0.48 * t.scale, t.z);
+        SCRATCH_DUMMY.updateMatrix();
+        allTrunks.setMatrixAt(tIdx, SCRATCH_DUMMY.matrix);
+        allTrunks.setColorAt(tIdx, SCRATCH_COLOR.setHex(0x523a2c));
+        tIdx++;
+
+        SCRATCH_DUMMY.position.set(t.x, t.yBase, t.z);
+        SCRATCH_DUMMY.updateMatrix();
+        conCrowns.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+        conCrowns.setColorAt(i, SCRATCH_COLOR.setHex(conPalette[i % conPalette.length]));
+      }
+      conCrowns.instanceMatrix.needsUpdate = true;
+      if (conCrowns.instanceColor) conCrowns.instanceColor.needsUpdate = true;
+      group.add(conCrowns);
+    }
+
+    allTrunks.instanceMatrix.needsUpdate = true;
+    if (allTrunks.instanceColor) allTrunks.instanceColor.needsUpdate = true;
+    group.add(allTrunks);
+  }
+
+  // Expose verified building statistics & street/plaza tree metadata for auditing
+  group.userData.buildingStats = {
+    midRise: midRisePts.length,
+    lowRise: lowRisePts.length,
+    townhouses: townhousePts.length,
+    detached: detachedPts.length,
+    m3Total: midRisePts.length + lowRisePts.length + townhousePts.length + detachedPts.length,
+    districtTotalWithHeroes: midRisePts.length + lowRisePts.length + townhousePts.length + detachedPts.length + 2,
+    dwellings: CONSTANTS.DISTRICT.HOMES,
+    residents: CONSTANTS.DISTRICT.RESIDENTS,
+  };
+  group.userData.placementAudit = {
+    midRise: midRisePts,
+    lowRise: lowRisePts,
+    townhouses: townhousePts,
+    detached: detachedPts,
+    streetPlazaTrees: streetPlazaTreeCoords,
+  };
+
+  // =========================================================================
+  // 8. HEATMAP TOGGLE, LIVE UPDATE LOOP (DUAL V2/V3 SIGNATURE) & CLEAN DISPOSE
+  // =========================================================================
   let lastHeatmapVisible = null;
   let lastDemandBucket = -1;
 
@@ -1822,24 +2206,55 @@ export function createDistrict(scene) {
     lastHeatmapVisible = null;
   }
 
-  function update(sim, dt, elapsed = 0) {
-    if (!group.visible) return;
+  function getPickables() {
+    return pickables.slice();
+  }
 
-    const tod = sim.inputs?.timeOfDay ?? 13.5;
-    const daylight = Math.max(0, Math.sin(Math.max(0, Math.min(1, (tod - 6) / 12)) * Math.PI));
-    const nightFactor = Math.min(1, Math.max(0, 1 - daylight * 1.35));
+  const dhwFloorMw = CONSTANTS.THERMAL.DHW_BASELOAD_MW; // 3.01 MW
+  const peakDemandMw = CONSTANTS.THERMAL.COLD_SNAP_PEAK_MW; // 9.52 MW
 
-    // Update architectural window glow (suppressed cleanly in thermal heatmap mode)
-    const windowGlow = heatmapVisible ? 0.0 : 0.05 + nightFactor * 1.25;
+  function update(arg0, arg1, arg2) {
+    if (disposed || !group.visible) return;
+
+    // Accept both V3 (dt, sim, state) and legacy V2 (sim, dt, elapsed)
+    let dt = 0;
+    let sim = null;
+    let state = null;
+    let elapsed = 0;
+    if (typeof arg0 === 'number') {
+      dt = Number.isFinite(arg0) ? arg0 : 0;
+      sim = arg1;
+      state = arg2;
+      internalElapsed += dt;
+      elapsed = internalElapsed;
+    } else {
+      sim = arg0;
+      dt = typeof arg1 === 'number' && Number.isFinite(arg1) ? arg1 : 0;
+      if (typeof arg2 === 'number' && Number.isFinite(arg2)) {
+        elapsed = arg2;
+        internalElapsed = arg2;
+      } else {
+        internalElapsed += dt;
+        elapsed = internalElapsed;
+      }
+      state = sim?.inputs || null;
+    }
+    if (!sim) return;
+
+    const tod = state?.timeOfDay ?? sim.inputs?.timeOfDay ?? 13.5;
+    const daylight = Math.max(0, Math.sin(clamp01((tod - 6) / 12) * Math.PI));
+    const nightFactor = clamp01(1 - daylight * 1.35);
+
+    // Architectural window glow (suppressed in thermal heatmap mode)
+    const windowGlow = heatmapVisible ? 0.0 : 0.05 + nightFactor * 1.20;
     for (let i = 0; i < facadeMaterials.length; i++) {
       facadeMaterials[i].emissiveIntensity = windowGlow;
     }
+    bollardGlowMat.emissiveIntensity = 0.50 + nightFactor * 1.35;
 
-    bollardGlowMat.emissiveIntensity = 0.55 + nightFactor * 1.45;
-    guidewayMat.emissiveIntensity = 0.65 + nightFactor * 0.75 + 0.12 * Math.sin(elapsed * 2.5);
-
-    // Dirty-checked building instanceColor updates (zero string allocations, zero redundant GPU uploads)
-    const demandNorm = Math.min(1, Math.max(0, (sim.thermal.districtDemandMw - 3.01) / (9.52 - 3.01)));
+    // Thermal demand heatmap (normalized against 3.01 MW DHW floor .. 9.52 MW cold-snap peak)
+    const demandMw = sim.thermal?.districtDemandMw ?? dhwFloorMw;
+    const demandNorm = clamp01((demandMw - dhwFloorMw) / Math.max(0.01, peakDemandMw - dhwFloorMw));
     const demandBucket = heatmapVisible ? Math.round(demandNorm * 100) : -1;
     if (heatmapVisible !== lastHeatmapVisible || demandBucket !== lastDemandBucket) {
       lastHeatmapVisible = heatmapVisible;
@@ -1855,7 +2270,7 @@ export function createDistrict(scene) {
           const rec = buildingRecords[r];
           const zones = rec.zoneIndices;
           for (let i = 0; i < rec.count; i++) {
-            const zw = ZONE_WEIGHTS[zones[i]] ?? 0.2;
+            const zw = zoneWeights[zones[i]] ?? 0.2;
             const zoneShift = (zw - 0.2) * 1.4;
             SCRATCH_ZONE_HEAT.copy(SCRATCH_HEAT).offsetHSL(-zoneShift * 0.06, 0.05, zoneShift * 0.12);
             rec.mesh.setColorAt(i, SCRATCH_ZONE_HEAT);
@@ -1874,138 +2289,155 @@ export function createDistrict(scene) {
       }
     }
 
-    // Civic Plaza status rings
-    const faultSin = Math.abs(Math.sin(elapsed * 5));
-    for (let idx = 0; idx < plazaVaultRings.length; idx++) {
-      const ringMat = plazaVaultRings[idx];
-      if (sim.vaults[idx]?.faulted) {
-        ringMat.color.setHex(0xef4444);
-        ringMat.emissive.setHex(0xef4444);
-        ringMat.emissiveIntensity = 0.8 + 0.9 * faultSin;
+    // 5 Civic Plaza vault perimeter status rings (driven by sim.vaults[i].itMw & .faulted)
+    const faultSin = Math.abs(Math.sin(elapsed * 5.0));
+    for (let idx = 0; idx < plazaVaultRingMats.length; idx++) {
+      const rMat = plazaVaultRingMats[idx];
+      const v = sim.vaults?.[idx];
+      if (v?.faulted) {
+        rMat.color.setHex(0xef4444);
+        rMat.emissive.setHex(0xef4444);
+        rMat.emissiveIntensity = 0.75 + 1.05 * faultSin;
       } else {
-        ringMat.color.setHex(0x22d3ee);
-        ringMat.emissive.setHex(0x06b6d4);
-        ringMat.emissiveIntensity = 0.75 + nightFactor * 0.55;
+        const loadFrac = clamp01((v?.itMw ?? 2.0) / 2.0);
+        rMat.color.setHex(0x22d3ee);
+        rMat.emissive.setHex(0x06b6d4);
+        rMat.emissiveIntensity = 0.45 + loadFrac * 0.65 + nightFactor * 0.35;
       }
     }
 
-    // Rooftop PV shimmer
-    const pvFrac = Math.min(1, Math.max(0, sim.electrical.pvOutputMw / 12.0));
-    pvMat.emissiveIntensity = 0.06 + pvFrac * 0.85;
+    // 12 MWp Rooftop PV sheen
+    const pvFrac = clamp01((sim.electrical?.pvOutputMw ?? 0) / CONSTANTS.DC.PV_PEAK_MW);
+    pvMat.emissiveIntensity = 0.04 + pvFrac * 0.72;
 
-    // Multi-bar BESS SOC LEDs
-    const isDischarging = sim.electrical.bessDischargeMw > 0.05;
-    const isCharging = sim.electrical.bessChargeMw > 0.05;
-    const activeBars = isDischarging ? 4 : isCharging ? 5 : 3;
-    const pulseBar = Math.floor(elapsed * 2.5) % activeBars;
+    // 2,500 m³ Stratified Thermal Store sight-glass animation
+    const tsSoc = Math.min(0.96, Math.max(0.06, sim.thermal?.thermalStoreSoc ?? 0.65));
+    const totalColH = 4.4;
+    const hotH = totalColH * tsSoc;
+    const coldH = totalColH * (1 - tsSoc);
+    tsColdCol.scale.set(1, Math.max(0.05, coldH), 1);
+    tsColdCol.position.set(tsX + 1.38, 0.80 + coldH * 0.5, tsZ + 1.25);
+    tsHotCol.scale.set(1, Math.max(0.05, hotH), 1);
+    tsHotCol.position.set(tsX + 1.38, 0.80 + coldH + hotH * 0.5, tsZ + 1.25);
+    tsMeniscus.position.y = 0.80 + coldH;
+    const tsActive = (sim.thermal?.thermalStoreChargeMw ?? 0) > 0.05 || (sim.thermal?.thermalStoreDischargeMw ?? 0) > 0.05;
+    tsHotMat.emissiveIntensity = tsActive ? 1.15 + 0.25 * Math.sin(elapsed * 3.5) : 0.75;
+    tsMeniscusMat.emissiveIntensity = tsActive ? 1.55 : 0.95;
 
-    for (let tier = 0; tier < 5; tier++) {
-      const mat = bessBarMats[tier];
-      if (tier >= activeBars) {
-        mat.color.setHex(0x334155);
-        mat.emissive.setHex(0x1e293b);
-        mat.emissiveIntensity = 0.25;
-      } else if (isDischarging) {
-        mat.color.setHex(0x10b981);
-        mat.emissive.setHex(0x10b981);
-        mat.emissiveIntensity = tier === activeBars - 1 - (pulseBar % activeBars) ? 1.85 : 1.15;
-      } else if (isCharging) {
-        mat.color.setHex(0x22d3ee);
-        mat.emissive.setHex(0x06b6d4);
-        mat.emissiveIntensity = tier === pulseBar ? 1.9 : 1.1;
-      } else {
-        mat.color.setHex(0x64748b);
-        mat.emissive.setHex(0x38bdf8);
-        mat.emissiveIntensity = 0.35;
-      }
-    }
-
-    // Check if any healthy vault exists (zero-allocation loop)
-    let hasHealthyVault = false;
-    for (let v = 0; v < vaultCount; v++) {
-      if (!sim.vaults[v]?.faulted) {
-        hasHealthyVault = true;
-        break;
-      }
-    }
-
-    // Animate Autonomous 6G V2X Pods + Dual-Glow Optical Beams
-    for (let idx = 0; idx < podCount; idx++) {
-      const p = pods[idx];
-      const ang = p.baseAngle + elapsed * p.speed;
-      const cosA = Math.cos(ang);
-      const sinA = Math.sin(ang);
-      const px = cosA * p.ringRadius;
-      const pz = sinA * p.ringRadius;
-
-      const dx = -sinA * p.speed;
-      const dz = cosA * p.speed;
-      SCRATCH_DUMMY.position.set(px, 0.06, pz);
-      SCRATCH_DUMMY.rotation.set(0, Math.atan2(dx, dz), 0);
+    // 8.0 MW Backup HTHP Bank fans & Scenario B beacon
+    const hthpMw = sim.thermal?.hthpThermalOutputMw ?? 0;
+    const hthpSpinRate = hthpMw > 0.05 ? 2.5 + (hthpMw / 8.0) * 11.5 : 0.25;
+    for (let i = 0; i < 8; i++) {
+      hthpFanAngles[i] = (hthpFanAngles[i] + dt * hthpSpinRate) % (Math.PI * 2);
+      const fp = hthpFanPositions[i];
+      SCRATCH_DUMMY.position.set(fp.x, fp.y, fp.z);
+      SCRATCH_DUMMY.rotation.set(0, hthpFanAngles[i], 0);
       SCRATCH_DUMMY.scale.set(1, 1, 1);
       SCRATCH_DUMMY.updateMatrix();
-
-      for (let m = 0; m < podMeshes.length; m++) {
-        podMeshes[m].setMatrixAt(idx, SCRATCH_DUMMY.matrix);
-      }
-
-      // Find nearest healthy vault with zero array allocations
-      let nearest = vaults[0];
-      let bestDistSq = Infinity;
-      for (let v = 0; v < vaultCount; v++) {
-        if (hasHealthyVault && sim.vaults[v]?.faulted) continue;
-        const vp = vaults[v];
-        const ddx = px - vp.x;
-        const ddz = pz - vp.z;
-        const dSq = ddx * ddx + ddz * ddz;
-        if (dSq < bestDistSq) {
-          bestDistSq = dSq;
-          nearest = vp;
-        }
-      }
-
-      const startY = 1.06;
-      const endY = nearest.y + 0.6;
-      const offset = idx * 6;
-      v2xCorePositions[offset] = px;
-      v2xCorePositions[offset + 1] = startY;
-      v2xCorePositions[offset + 2] = pz;
-      v2xCorePositions[offset + 3] = nearest.x;
-      v2xCorePositions[offset + 4] = endY;
-      v2xCorePositions[offset + 5] = nearest.z;
-
-      v2xAuraPositions[offset] = px;
-      v2xAuraPositions[offset + 1] = startY + 0.14;
-      v2xAuraPositions[offset + 2] = pz;
-      v2xAuraPositions[offset + 3] = nearest.x;
-      v2xAuraPositions[offset + 4] = endY + 0.22;
-      v2xAuraPositions[offset + 5] = nearest.z;
-
-      const tDown = (elapsed * 1.15 + idx * 0.19) % 1;
-      const tUp = 1 - ((elapsed * 1.35 + idx * 0.31) % 1);
-      const spanX = nearest.x - px;
-      const spanY = endY - startY;
-      const spanZ = nearest.z - pz;
-
-      SCRATCH_DUMMY.rotation.set(0, 0, 0);
-      SCRATCH_DUMMY.scale.setScalar(1.0);
-      SCRATCH_DUMMY.position.set(px + spanX * tDown, startY + spanY * tDown, pz + spanZ * tDown);
-      SCRATCH_DUMMY.updateMatrix();
-      v2xPulseMesh.setMatrixAt(idx * 2, SCRATCH_DUMMY.matrix);
-
-      SCRATCH_DUMMY.scale.setScalar(0.8);
-      SCRATCH_DUMMY.position.set(px + spanX * tUp, startY + spanY * tUp, pz + spanZ * tUp);
-      SCRATCH_DUMMY.updateMatrix();
-      v2xPulseMesh.setMatrixAt(idx * 2 + 1, SCRATCH_DUMMY.matrix);
+      hthpFansInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
+    }
+    hthpFansInst.instanceMatrix.needsUpdate = true;
+    if (sim.thermal?.scenarioBActive || hthpMw > 0.05) {
+      hthpBeaconMat.color.setHex(0xf59e0b);
+      hthpBeaconMat.emissive.setHex(0xf59e0b);
+      hthpBeaconMat.emissiveIntensity = 1.1 + 0.5 * Math.sin(elapsed * 4.0);
+    } else {
+      hthpBeaconMat.color.setHex(0x38bdf8);
+      hthpBeaconMat.emissive.setHex(0x0284c7);
+      hthpBeaconMat.emissiveIntensity = 0.65;
     }
 
-    for (let m = 0; m < podMeshes.length; m++) {
-      podMeshes[m].instanceMatrix.needsUpdate = true;
+    // 0.4 MW PFAS-Free Micro-ORC rotor & emerald indicator
+    const orcFrac = clamp01((sim.thermal?.orcOutputKw ?? 0) / CONSTANTS.THERMAL.ORC_MAX_KW_E);
+    orcRotor.rotation.z += dt * (orcFrac > 0.01 ? 1.5 + orcFrac * 12.0 : 0.0);
+    orcRingMat.emissiveIntensity = 0.25 + orcFrac * 1.45;
+
+    // N+1 Dry Coolers (4 duty bays + 1 standby bay = 10 fans)
+    const dcMw = sim.thermal?.dryCoolerRejectionMw ?? 0;
+    const dcSpinRate = dcMw > 0.05 ? 2.0 + clamp01(dcMw / 8.0) * 10.5 : 0.0;
+    for (let i = 0; i < 10; i++) {
+      const fp = dcFanPositions[i];
+      const bayActive = fp.bay < 4 ? dcMw > 0.05 : dcMw > 5.5;
+      if (bayActive) {
+        dcFanAngles[i] = (dcFanAngles[i] + dt * dcSpinRate) % (Math.PI * 2);
+      }
+      SCRATCH_DUMMY.position.set(fp.x, fp.y, fp.z);
+      SCRATCH_DUMMY.rotation.set(0, dcFanAngles[i], 0);
+      SCRATCH_DUMMY.scale.set(1, 1, 1);
+      SCRATCH_DUMMY.updateMatrix();
+      dcFansInst.setMatrixAt(i, SCRATCH_DUMMY.matrix);
     }
-    v2xCoreGeom.attributes.position.needsUpdate = true;
-    v2xAuraGeom.attributes.position.needsUpdate = true;
-    v2xPulseMesh.instanceMatrix.needsUpdate = true;
+    dcFansInst.instanceMatrix.needsUpdate = true;
+
+    // Direct Heat Buyers pulse
+    const dhbMw = sim.thermal?.directHeatBuyersMw ?? 0;
+    dhbPulseMat.emissiveIntensity = dhbMw > 0.05 ? 0.85 + 0.65 * Math.abs(Math.sin(elapsed * 3.0)) : 0.25;
+
+    // 8 MW / 32 MWh LFP BESS Yard 5-tier animated LED bars
+    const isDischarging = (sim.electrical?.bessDischargeMw ?? 0) > 0.05;
+    const isCharging = (sim.electrical?.bessChargeMw ?? 0) > 0.05;
+    const activeBars = isDischarging ? 4 : isCharging ? 5 : 3;
+    const pulseBar = Math.floor(elapsed * 2.5) % activeBars;
+    for (let tier = 0; tier < 5; tier++) {
+      const bMat = bessBarMats[tier];
+      if (tier >= activeBars) {
+        bMat.color.setHex(0x334155);
+        bMat.emissive.setHex(0x1e293b);
+        bMat.emissiveIntensity = 0.25;
+      } else if (isDischarging) {
+        bMat.color.setHex(0x10b981);
+        bMat.emissive.setHex(0x10b981);
+        bMat.emissiveIntensity = tier === activeBars - 1 - (pulseBar % activeBars) ? 1.80 : 1.05;
+      } else if (isCharging) {
+        bMat.color.setHex(0x22d3ee);
+        bMat.emissive.setHex(0x06b6d4);
+        bMat.emissiveIntensity = tier === pulseBar ? 1.85 : 1.05;
+      } else {
+        bMat.color.setHex(0x64748b);
+        bMat.emissive.setHex(0x38bdf8);
+        bMat.emissiveIntensity = 0.35;
+      }
+    }
+
+    // Subtle rainwater pond shimmer
+    const rainMul = clamp01((sim.hydrology?.rainfallMultiplier ?? 1.0) / 2.0);
+    waterReflectMat.emissiveIntensity = 0.12 + rainMul * 0.14 + 0.04 * Math.sin(elapsed * 1.6);
   }
 
-  return { group, setHeatmapVisible, update };
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+
+    for (let i = 0; i < localGeometries.length; i++) {
+      localGeometries[i].dispose();
+    }
+    localGeometries.length = 0;
+
+    for (let i = 0; i < localMaterials.length; i++) {
+      localMaterials[i].dispose();
+    }
+    localMaterials.length = 0;
+
+    for (let i = 0; i < localTextures.length; i++) {
+      localTextures[i].dispose();
+    }
+    localTextures.length = 0;
+
+    if (ownsMatLib && matLib && typeof matLib.dispose === 'function') {
+      matLib.dispose();
+    }
+
+    pickables.length = 0;
+    buildingRecords.length = 0;
+    plazaVaultRingMats.length = 0;
+    group.removeFromParent();
+  }
+
+  return {
+    group,
+    update,
+    getPickables,
+    setHeatmapVisible,
+    dispose,
+  };
 }
